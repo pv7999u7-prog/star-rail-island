@@ -133,12 +133,12 @@ export const sendGoal = d => SEND[dow(d) - 1];
 export const daysLeft = d => WEEK - dow(d);
 export function ordersOf(day, role) {
   const { R, P, X } = ROLES[role], n = i => ITEMS[i].name, w = weekOf(day), m = 1 + .25 * Math.min(4, w - 1), q = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * m)]));
-  const pf = KINDS[ROLES[role].pf].name, xf = KINDS[ROLES[role].xf].name, T = (c, ...a) => a.map((x, i) => ({ need: dow(day) === 4 || dow(day) === 6 ? x.need : q(x.need), limit: x.limit, coins: c + i * 10 }));
+  const pf = KINDS[ROLES[role].pf].name, xf = KINDS[ROLES[role].xf].name, T = (c, ...a) => a.map((x, i) => ({ need: dow(day) === 2 || dow(day) === 4 || dow(day) === 6 ? x.need : q(x.need), coins: c + i * 10 }));
   return [
     { main: w > 1 ? { title: '重新補貨', text: `把${n(P)}運到指揮部`, need: q({ [P]: 20 }), coins: 80 } : { title: '第一車補給', text: `把 10 份${n(R)}運到指揮部`, need: { [R]: 10 }, coins: 60 },
       chal: { title: `${n(P)}急件`, text: `${n(R)}先送到${pf}，做成${n(P)}再送到指揮部`, type: 'count', tiers: T(50, { need: { [P]: 20 } }, { need: { [P]: 30 } }, { need: { [P]: 40 } }) } },
     { main: { title: '囤積資源', text: `運${n(P)}回來，蓋攻擊塔和寄給隊友都要用`, need: q({ [P]: 25 }), coins: 70 },
-      chal: { title: '精簡路線', text: '全區道路要在上限以內，送到的貨才算。太多就拆掉一些', type: 'rail', tiers: T(60, { need: { [P]: 15 }, limit: 12 + (w > 1 ? 30 : 0) }, { need: { [P]: 18 }, limit: 8 + (w > 1 ? 26 : 0) }, { need: { [P]: 22 }, limit: 5 + (w > 1 ? 23 : 0) }) } },
+      chal: { title: '加速生產', text: `2 分鐘內送到這麼多${n(P)}。多蓋採集站和工廠會更快，沒趕上可以一直試`, type: 'rate', tiers: T(60, { need: { [P]: 12 } }, { need: { [P]: 18 } }, { need: { [P]: 26 } }) } },
     { main: { title: '加強工事', text: '木材先送到木工廠，做成木板再送到指揮部', need: q({ plank: 20 }), coins: 80 },
       chal: { title: '雙線運補', text: '兩種貨都送到指揮部，數量都要夠', type: 'count', tiers: T(70, { need: { [P]: 15, plank: 10 } }, { need: { [P]: 25, plank: 16 } }, { need: { [P]: 35, plank: 24 } }) } },
     { main: { title: '開始造新武器', text: `隊友寄來的${n(ROLES[role].Q)}在指揮部。從指揮部拖一條路到${xf}`, need: q({ [X]: 12 }), coins: 100 },
@@ -217,7 +217,6 @@ export class Sim {
   has(p) { return this.s.perks.includes(p); }
   ev() { return EVENTS[dow(this.s.day) - 1]; }
   railCost() { return 2; }
-  railCount() { const m = this.main || this; return [m, ...m.subs].reduce((k, g) => k + g.s.lines.reduce((n, l) => n + l.path.length, 0), 0); }
   outOf(b, to) { return b.k === 'drill' ? this.raw(b.x, b.y) : b.k === 'hq' ? this.supply(to) : KINDS[b.k]?.out || null; }
   need(k) { const d = KINDS[k]; return k === 'fab' ? { crystal: 1, [ROLES[this.s.role].P]: 1 } : d.in; } // 晶片廠要用自己基地的資源
   supply(to) { const n = to && to.k !== 'hq' && this.need(to.k), R = ROLES[this.s.role]; return !n ? null : n[R.Q] ? R.Q : to.k === 'fab' ? R.P : null; }
@@ -395,7 +394,6 @@ export class Sim {
     const c = Math.round(ITEMS[item].coin * n * sweet * (this.L?.sell || 1)); s.coins += c; s.total[item] = (s.total[item] || 0) + n; s.stock[item] = (s.stock[item] || 0) + n;
     this.on('deliver', { item, n, coins: c, sim: this });
     const o = this.order(); if (!o || !o.need[item]) return;
-    if (o.type === 'rail' && this.railCount() > o.limit) return;
     if (o.type === 'rate') s.recent.push([s.t, item, n]); else s.prog[item] = (s.prog[item] || 0) + n;
     this.check(o);
   }
