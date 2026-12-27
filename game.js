@@ -1,8 +1,8 @@
 // 前線補給站：操作、每日流程、存檔、家長專區
-import { Sim, isHq, sizeOf, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, RATE, RAW, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=12';
-import { View } from './view.js?v=12';
-import { ICON } from './icons.js?v=12';
-import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=12';
+import { Sim, isHq, sizeOf, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, RATE, RAW, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=13';
+import { View } from './view.js?v=13';
+import { ICON } from './icons.js?v=13';
+import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=13';
 const $ = q => document.querySelector(q), ic = k => `<span class="ic">${ICON[k]}</span>`, kic = k => `<span class="ic">${ICON[k]}</span>`;
 const Q = new URLSearchParams(location.search), FAST = Q.has('test') ? +(Q.get('test') || 1) : 1;
 document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = ICON[e.dataset.i]; });
@@ -111,7 +111,7 @@ function help() {
   <h3>和隊友互相幫忙</h3><p>你的${ITEMS[ROLES[s.role].P].name}多，隊友的${ITEMS[ROLES[s.role].Q].name}多。自己的地圖只夠養 1 座${KINDS[ROLES[s.role].xf].name}，互相寄就能多開好幾座。按上面的「隊友」可以寄資源、連線一起守。打殭屍時點牠們就能幫忙，兩個人一起點更快。守不住也不會損失東西。</p>
   <h3>機器上面冒出圖示</h3><p>圖示在閃：機器缺這種原料。圖示不閃：做好的貨堆滿了，要鋪補給路運走。點機器可以看原因。</p>
   <h3>想要更快</h3><p>點機器或補給路都可以升級。整條線一起升同一級才會變快，只升一個會被最慢的那個卡住。點工廠可以看到是誰最慢。</p>
-  <h3>蓋錯了</h3><p>點它，再按「拆除」，金幣全部退還。</p></div><button class="btn" data-go>知道了</button>`, { '[data-go]': () => { closeModal(); ui(); } });
+  <h3>蓋錯了</h3><p>點它，再按「拆除」，金幣全部退還。</p><h3>想從頭開始</h3><button class="btn sub" data-wipe>清除重來</button></div><button class="btn" data-go>知道了</button>`, { '[data-wipe]': () => { if (B) return toast('先守住！'); wipe(slot, help); }, '[data-go]': () => { closeModal(); ui(); } });
 }
 $('#b-help').onclick = () => { sfx.tap(); if (playing && !modalOpen) help(); };
 function pickTier() {
@@ -176,7 +176,7 @@ async function drop() { const m = net.mod; Object.assign(net, { on: false, code:
 async function connect(code) {
   if (code !== undefined && !/^\d{4}$/.test(code)) return toast('請輸入 4 個數字'); modal('<h2>連線中…</h2><p>第一次要等幾秒</p>');
   try {
-    if (!net.mod) { net.mod = await import('./net.js?v=12'); net.mod.onMessage(onNet); }
+    if (!net.mod) { net.mod = await import('./net.js?v=13'); net.mod.onMessage(onNet); }
     const me = { cls: 'knight', name: ROLES[s.role].name, lv: 1, stage: 1 }, cb = { onPeer: () => { hello(); clearTimeout(net.t); net.t = setTimeout(() => { if (net.on && !net.peer) drop().then(() => { toast('對方不是前線補給站，已離開'); if (teamOpen()) team(); }); }, 15000); }, onDisconnect: lost, onError: m => toast(m) };
     const got = code === undefined ? await net.mod.createRoom(me, cb) : await net.mod.joinRoom(code, me, cb); if (!got) throw new Error('連線取消'); Object.assign(net, { on: true, code: got.code, host: code === undefined }); hello(); team();
   } catch (e) { net.on = false; team(String(e.message || e).replace(/[<>&]/g, '')); }
@@ -462,8 +462,12 @@ function title() {
   const saves = [1, 2].map(n => get(SAVE(n), null));
   sim = new Sim(newState()); s = sim.s; demo(); layout();
   $('#slots').innerHTML = saves.map((x, i) => `<button data-n="${i + 1}">${i + 1} 號基地<small>${!(x?.v >= 2) ? '新指揮官報到' : `${ROLES[x.role].name}・第 ${x.day} 天・戰力 ${powerOf(x.fort, x.tech)}`}</small></button>`).join('');
-  $('#slots').querySelectorAll('button').forEach(b => { b.onclick = () => { sfx.horn(); enter(+b.dataset.n); }; });
+  $('#slots').querySelectorAll('button').forEach(b => { b.onclick = () => { sfx.horn(); enter(+b.dataset.n); }; }); $('#b-wipe').hidden = !saves.some(x => x?.v >= 2);
 }
+// 清除重來：只刪選到的那座基地，另一座不動
+function wipe(n, back) { const x = get(SAVE(n), null); ask(`清除 ${n} 號基地？`, `${x?.role ? `${ROLES[x.role].name}，玩到第 ${x.day} 天。` : ''}建築、金幣、倉庫和紀錄都會刪除，<b>不能復原</b>。`, '清除重來', () => { home(); localStorage.removeItem(SAVE(n)); title(); toast(`${n} 號基地已清除`); chooseRole(n); }, back); }
+$('#b-wipe').onclick = () => { sfx.tap(); const L = [1, 2].filter(n => get(SAVE(n), null)?.v >= 2); if (L.length === 1) return wipe(L[0]);
+  modal(`<h2>要清除哪一座？</h2><p>只會清除選到的這一座。</p><div class="row">${L.map(n => `<button class="btn sub" data-w="${n}">${n} 號基地</button>`).join('')}</div><button class="btn" data-x>返回</button>`, { '[data-w]': e => wipe(+e.dataset.w), '[data-x]': closeModal }); };
 let D = null; // 標題畫面背後的示範防守
 function demo() {
   s.day = 15; F = new Sim(frontState(s, 2)); const l = []; for (const k of ['missile', 'tesla', 'gun', 'mortar', 'burn', 'gun', 'fire', 'tesla', 'gun', 'mortar', 'fire', 'gun', 'wall', 'gun', 'burn', 'wall', 'missile', 'fire', 'gun']) l.push({ k }); F.s.mate = autoPlace(l, F).map((d, i) => ({ ...d, lv: i % 3, id: 'd' + i, mate: true })); F.s.mateTech = { dmg: 1 }; F.index(); A = F;

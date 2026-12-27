@@ -1,6 +1,6 @@
 // 電腦試玩：兩種基地一起過 4 週，檢查訂單做得到、戰力目標蓋得到、決戰難度合理
-import { Sim, newState, frontState, KINDS, TOWERS, ROLES, WEEK, dow, weekOf, powerGoal, sendGoal, labGoal, powerOf, autoPlace, frontMap, TECHS, migrate } from '../sim.js?v=12';
-import { Battle } from '../battle.js?v=12';
+import { Sim, newState, frontState, KINDS, TOWERS, ROLES, WEEK, dow, weekOf, powerGoal, sendGoal, labGoal, powerOf, autoPlace, frontMap, TECHS, migrate } from '../sim.js?v=13';
+import { Battle } from '../battle.js?v=13';
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } };
 class Player {
   constructor(role, tier) { this.s = newState(role); this.g = new Sim(this.s); this.R = ROLES[role]; this.tier = tier; this.log = []; this.fronts(); }
@@ -48,7 +48,7 @@ for (const tier of [0, 2]) {
   }
 }
 // 四塊新土地：各蓋一條生產線，確認貨會回到倉庫、離線也會算
-import { LANDS } from '../sim.js?v=12';
+import { LANDS } from '../sim.js?v=13';
 for (const role of ['steel', 'fuel']) {
   const s = newState(role), g = new Sim(s); s.day = 30; s.coins = 99999; for (const i of ['plank', 'steel', 'fuel', 'ration', 'chip']) s.stock[i] = 500; ok(new Sim({ ...newState(role), day: 4, coins: 9999 }).landError('farm'), '太早就能開墾');
   const line = (h, a, b) => { let m; for (const c of h.cells(b)) { const r = h.extend(a, [], ...c, 40); if (r?.done && (!m || r.path.length < m.path.length)) m = r; } const l = m && h.addLine(a, b, m.path, m.z); ok(l, `${h.land} 接不到 ${a.k}→${b.k}`); return l; };

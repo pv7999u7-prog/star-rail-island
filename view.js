@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { sizeOf, ITEMS, KINDS, TOWERS, key } from './sim.js?v=12';
-import { ICON } from './icons.js?v=12';
+import { sizeOf, ITEMS, KINDS, TOWERS, key } from './sim.js?v=13';
+import { ICON } from './icons.js?v=13';
 let W = 14, H = 10; // 目前這張地圖的大小，換地圖時會變
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {

@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>前線補給站</title>
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div id="sky"></div>
@@ -37,13 +37,13 @@
   <h1>前線補給站</h1>
   <p>採資源、研發武器，兩人一起守主堡</p>
   <div id="slots"></div>
-  <button id="b-parent">家長專區</button>
+  <div id="tools"><button id="b-wipe" hidden>清除重來</button><button id="b-parent">家長專區</button></div>
 </main>
 <div id="modal" hidden><div id="card" role="dialog" aria-modal="true"></div></div>
 <div id="boot">基地準備中…</div>
 <script>
 window.addEventListener('error',function(e){var b=document.getElementById('boot');if(b)b.textContent='載入失敗：'+(e.message||'請重新整理');});
 </script>
-<script type="module" src="game.js?v=12"></script>
+<script type="module" src="game.js?v=13"></script>
 </body>
 </html>

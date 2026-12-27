@@ -39,6 +39,10 @@ async def base(p):
   await p.c('#b-help'); await p.w(200); await p.shot(PART+'_help'); await p.go()
   await p.c('#b-end'); await p.w(300); await p.shot(PART+'_close'); await p.c('[data-f="3"]'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.shot(PART+'_day2'); await p.go(); await p.ok('第 2 天','__g.s.day==2&&__g.s.phase=="main"&&__g.s.fort.length==1')
   await p.ev('__g.s.coins=900;__g.s.stock.steel=60;__g.s.stock.fuel=60'); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.ok('沒研究所不能研發','!__g.s.lab'); await p.go(); await p.build('lab',8,4); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.c('[data-y]'); await p.w(200); await p.shot(PART+'_lab'); await p.ok('研發扣資源','__g.s.lab.id=="big"&&__g.s.stock.steel==40&&__g.s.stock.fuel==50'); await p.go(); await p.ev('for(let i=0;i<500;i++)__g.sim.step(.1)'); await p.ok('解鎖迫擊砲','__g.s.tech.big==1&&__g.F.unlocked("mortar")')
+async def wipe(p):
+  await p.open(); await p.ok('沒存檔不顯示','document.querySelector("#b-wipe").hidden'); await p.start('steel'); await p.open(); await p.start('fuel',2); await p.ev('__g.s.day=5;__g.save()'); await p.c('#b-help') if not await p.ev('__g.modal') else await p.go() or await p.c('#b-help')
+  await p.c('[data-wipe]'); await p.c('#card [data-n]'); await p.ok('取消回到說明、進度還在','__g.s.day==5&&!!document.querySelector("[data-wipe]")'); await p.c('[data-wipe]'); await p.w(200); await p.shot('wipe_ask'); await p.c('[data-y]'); await p.ok('清掉 2 號、留下 1 號','!localStorage["front-base-v2-2"]&&!!localStorage["front-base-v2-1"]&&!!document.querySelector("#card [data-r]")')
+  await p.c('[data-r=steel]'); await p.go(); await p.ok('重新從第 1 天','__g.s.day==1&&__g.s.coins==110&&__g.s.b.length==1'); await p.open(); await p.ok('重開還是第 1 天','JSON.parse(localStorage["front-base-v2-2"]).day==1'); await p.shot('wipe_title'); await p.c('#b-wipe'); await p.c('[data-w="1"]'); await p.c('[data-y]'); await p.ok('標題清掉 1 號','!localStorage["front-base-v2-1"]&&!!localStorage["front-base-v2-2"]'); await p.g.set_viewport_size({'width':390,'height':844}); await p.c('[data-x]'); await p.w(300); await p.shot('wipe_phone')
 async def raid(p):
   await p.open(); await p.start('steel'); await p.week('missile','gun',0); await p.ev('__g.s.fort=[];__g.save()'); await p.open(True); await p.c('#slots [data-n="1"]'); await p.w(400); await p.shot('raid_intro'); await p.go()
   await p.c('[data-a=raid]'); await p.c('[data-y]'); await p.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()'); await p.go(); await p.ok('輸了可重來','__g.s.phase=="raid"&&__g.s.raidTry==1&&!__g.B&&__g.front()')
@@ -132,6 +136,6 @@ async def main():
   async with async_playwright() as pw:
     b=await (pw.webkit if PART=='safari' else pw.chromium).launch()
     if PART=='net': await net(b)
-    else: await {'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'depot':depot,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
+    else: await {'wipe':wipe,'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'depot':depot,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
     await b.close(); say('完成')
 asyncio.run(main())
