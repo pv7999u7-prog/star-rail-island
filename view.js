@@ -1,7 +1,8 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=10';
-import { ICON } from './icons.js?v=10';
+import { sizeOf, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=11';
+import { ICON } from './icons.js?v=11';
+let W = 14, H = 10; // 目前這張地圖的大小，換地圖時會變
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl: (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n),
@@ -154,7 +155,7 @@ export class View {
   constructor(canvas) {
     this.canvas = canvas; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(26, 1, 1, 120);
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(26, 1, 1, 400);
     this.hemi = new THREE.HemisphereLight(0xe8f0ff, 0xc98f7a, 1.9); this.sun = new THREE.DirectionalLight(0xffe2b8, 2.5);
     this.sun.position.set(-9, 14, 7); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .03;
     Object.assign(this.sun.shadow.camera, { left: -10, right: 10, top: 9, bottom: -9, near: 1, far: 36 });
@@ -163,7 +164,7 @@ export class View {
     this.z = 1; this.px = this.py = 0; this.sky(); this.overlay();
   }
   load(sim) { // 換地圖：基地或前線
-    this.zoomReset(); this.clear(); if (this.land) { this.scene.remove(this.land); this.land.traverse(o => o.geometry?.dispose()); } this.land = new THREE.Group(); this.scene.add(this.land); this.crops.clear();
+    W = sim.w; H = sim.h; this.zoomReset(); this.clear(); const big = W / 14; Object.assign(this.sun.shadow.camera, { left: -10 * big, right: 10 * big, top: 9 * big, bottom: -9 * big, far: 36 * big }); this.sun.position.set(-9 * big, 14 * big, 7 * big); this.sun.shadow.camera.updateProjectionMatrix(); if (this.land) { this.scene.remove(this.land); this.land.traverse(o => o.geometry?.dispose()); } this.land = new THREE.Group(); this.scene.add(this.land); this.crops.clear();
     const terrain = (x, y) => sim.terrain(x, y), front = sim.s.front; seed = 7; const K = new Kit(), rock = new Kit();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const t = terrain(x, y), X = wx(x), Z = wz(y), odd = (x + y) % 2;
@@ -185,8 +186,8 @@ export class View {
     else if (sim.land === 'base') for (const [x, z] of [[6, 3.5], [6.3, 4.3], [5.4, 4.1]]) K.add(G.cyl(.16, .16, .02, 8), 0x67ad60, wx(x), -.17, wz(z));
     K.add(G.box(W + .24, .1, H + .24), 0x96a35a, 0, -.4, 0); K.add(G.box(W + .1, .5, H + .1), 0xa9714a, 0, -.7, 0);
     rock.add(G.box(W - .3, .5, H - .4), 0x8f5d42, 0, -1.15, 0);
-    for (let i = 0; i < 46; i++) { const x = rnd(W / 2 - .7, -W / 2 + .7), z = rnd(H / 2 - .5, -H / 2 + .5), e = 1 - Math.max(Math.abs(x) / (W / 2), Math.abs(z) / (H / 2)), h = 1.2 + e * 5 + rnd(1); rock.add(G.cone(1.1 + rnd(.8), h, 6), [0x7c5046, 0x6b4650, 0x8a5a48][i % 3], x, -1.2 - h / 2, z, [Math.PI, rnd(3), 0]); }
-    for (let i = 0; i < 12; i++) rock.add(G.cone(.8, 1.3 + rnd(1), 6), i % 2 ? 0x8a5a48 : 0x7c5046, -W / 2 + .8 + i * 1.13, -1.8, H / 2 - .55, [Math.PI, i, 0]);
+    for (let i = 0; i < W * H / 3; i++) { const x = rnd(W / 2 - .7, -W / 2 + .7), z = rnd(H / 2 - .5, -H / 2 + .5), e = 1 - Math.max(Math.abs(x) / (W / 2), Math.abs(z) / (H / 2)), h = 1.2 + e * 5 + rnd(1); rock.add(G.cone(1.1 + rnd(.8), h, 6), [0x7c5046, 0x6b4650, 0x8a5a48][i % 3], x, -1.2 - h / 2, z, [Math.PI, rnd(3), 0]); }
+    for (let i = 0; i < W - 2; i++) rock.add(G.cone(.8, 1.3 + rnd(1), 6), i % 2 ? 0x8a5a48 : 0x7c5046, -W / 2 + .8 + i * 1.13, -1.8, H / 2 - .55, [Math.PI, i, 0]);
     this.land.add(K.mesh(), rock.mesh(MAT, false));
   }
   sky() {
@@ -195,8 +196,8 @@ export class View {
   }
   overlay() {
     const flat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false });
-    this.hl = new THREE.InstancedMesh(new THREE.PlaneGeometry(.9, .9).rotateX(-Math.PI / 2), flat(0xffffff, .42), W * H); this.hl.count = 0; this.hl.frustumCulled = false;
-    this.pathM = new THREE.InstancedMesh(G.box(.62, .07, .62), flat(0xffffff, .85), W * H); this.pathM.count = 0; this.pathM.frustumCulled = false;
+    this.hl = new THREE.InstancedMesh(new THREE.PlaneGeometry(.9, .9).rotateX(-Math.PI / 2), flat(0xffffff, .42), 400); this.hl.count = 0; this.hl.frustumCulled = false;
+    this.pathM = new THREE.InstancedMesh(G.box(.62, .07, .62), flat(0xffffff, .85), 400); this.pathM.count = 0; this.pathM.frustumCulled = false;
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(.62, .045, 6, 28).rotateX(Math.PI / 2), flat(0xffd45e, 1)); this.ring.visible = false;
     this.mark = new THREE.Group(); const a = new Kit(); a.add(G.cone(.2, .36, 4), 0xffd45e, 0, .2, 0, [Math.PI, 0, 0]).add(G.box(.14, .26, .14), 0xffd45e, 0, .46, 0); this.mark.add(a.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), false)); this.mark.visible = false;
     this.hand = new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 8), flat(0xffffff, .9)); this.hand.visible = false;
@@ -210,8 +211,8 @@ export class View {
   guide(cells) { this.guideC = cells; this.hand.visible = !!cells; }
   ghost(k, x, y, ok, raw) {
     if (this.gh) { this.scene.remove(this.gh); this.gh = null; } if (!k) return;
-    this.gh = KINDS[k] ? building(k, raw) : decoration(k); this.gh.position.set(wx(x), 0, wz(y)); this.scene.add(this.gh); this.ghCrop = key(x, y);
-    this.select({ x, y }); if (!ok) this.ring.material.color.set(0xff5a4d); else this.ring.material.color.set(0xffd45e);
+    this.gh = KINDS[k] ? building(k, raw) : decoration(k); const n2 = KINDS[k]?.size === 2; this.gh.position.set(wx(x) + (n2 ? .5 : 0), 0, wz(y) + (n2 ? .5 : 0)); if (n2) this.gh.scale.setScalar(1.95); this.scene.add(this.gh); this.ghCrop = key(x, y);
+    this.select(n2 ? { x: x + .5, y: y + .5, s: 1.9 } : { x, y }); if (!ok) this.ring.material.color.set(0xff5a4d); else this.ring.material.color.set(0xffd45e);
   }
   // 版面：把整座島塞進 UI 之間的空位
   resize(pad) {
@@ -221,7 +222,7 @@ export class View {
     const fit = d => { c.position.set(0, Math.sin(el) * d, Math.cos(el) * d); c.lookAt(0, 0, 0); c.updateMatrixWorld(); box = [9, -9, 9, -9];
       for (const x of [-W / 2 - .1, W / 2 + .1]) for (const [y, z] of [[1, -H / 2], [-.9, H / 2]]) { v.set(x, y, z).project(c); box = [Math.min(box[0], v.x), Math.max(box[1], v.x), Math.min(box[2], v.y), Math.max(box[3], v.y)]; }
       return (box[1] - box[0]) / 2 <= aw && (box[3] - box[2]) / 2 <= ah; };
-    let lo = 8, hi = 100; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (fit(m)) hi = m; else lo = m; } fit(hi);
+    let lo = 8, hi = 260; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (fit(m)) hi = m; else lo = m; } fit(hi);
     const cx = (box[0] + box[1]) / 2, cy = (box[2] + box[3]) / 2, tx = (pad.l + (w - pad.r)) / 2, ty = (pad.t + (h - pad.b)) / 2;
     this.off = [(cx + 1) / 2 * w - tx, (1 - cy) / 2 * h - ty]; this.window(); c.updateMatrixWorld();
   }
@@ -230,8 +231,12 @@ export class View {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight, z = this.z, k = 1 - 1 / z, lim = (p, n) => Math.max(-n * k * .3, Math.min(n * k * 1.3, p));
     this.px = lim(this.px, w); this.py = lim(this.py, h); this.cam.setViewOffset(w, h, this.off[0] + this.px, this.off[1] + this.py, w / z, h / z);
   }
-  zoomAt(z, sx, sy) { const bx = this.px + sx / this.z, by = this.py + sy / this.z; this.z = Math.max(1, Math.min(3.5, z)); this.px = bx - sx / this.z; this.py = by - sy / this.z; this.window(); }
+  zoomAt(z, sx, sy) { const bx = this.px + sx / this.z, by = this.py + sy / this.z; this.z = Math.max(1, Math.min(6, z)); this.px = bx - sx / this.z; this.py = by - sy / this.z; this.window(); }
   panBy(dx, dy) { this.px -= dx / this.z; this.py -= dy / this.z; this.window(); }
+  home(b) { // 格子太小時自動放大到好點的大小，對準指揮部
+    this.zoomReset(); const [x] = this.screen(b.x, b.y), [x2] = this.screen(b.x + 1, b.y), cell = x2 - x; if (cell >= 40) return;
+    const p = this.pad, w = this.canvas.clientWidth, h = this.canvas.clientHeight, [sx, sy] = this.screen(b.x + .5, b.y + .5); this.z = Math.min(6, 42 / cell); this.px = sx - (p.l + w - p.r) / 2 / this.z; this.py = sy - (p.t + h - p.b) / 2 / this.z; this.window();
+  }
   zoomReset() { this.z = 1; this.px = this.py = 0; if (this.off) this.window(); }
   screen(x, y, h = 0) { const v = new THREE.Vector3(wx(x), h, wz(y)).project(this.cam); return [(v.x + 1) / 2 * this.canvas.clientWidth, (1 - v.y) / 2 * this.canvas.clientHeight]; }
   pick(px, py) {
@@ -252,7 +257,7 @@ export class View {
     const s = sim.s, keep = new Set();
     for (const o of [...s.b, ...s.decos]) {
       keep.add(o.id); if (this.objs.has(o.id)) continue;
-      const m = o.k in KINDS || o.k === 'hq' ? building(sim.s.front ? 'castle' : o.k, sim.raw(o.x, o.y)) : decoration(o.k), st = o.k === 'hq' ? .5 : 0;
+      const m = o.k in KINDS || o.k === 'hq' ? building(sim.s.front ? 'castle' : o.k, sim.raw(o.x, o.y)) : decoration(o.k), st = sizeOf(o) === 2 ? .5 : 0; if (o.k !== 'hq' && st) m.userData.big = 1.95;
       m.position.set(wx(o.x) + st, 0, wz(o.y) + st); m.userData.born = this.fresh ? this.time : -9; m.userData.o = o;
       if (KINDS[o.k]?.out || o.k === 'drill') { const sp = m.userData.bub = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.setScalar(.52); sp.position.set(.3, 1.35, 0); sp.visible = false; sp.renderOrder = 5; m.add(sp); }
       this.scene.add(m); this.objs.set(o.id, m);
@@ -328,7 +333,7 @@ export class View {
     for (const m of this.objs.values()) {
       const u = m.userData, a = T - u.born, b = u.o; const sc = a < .35 ? 1 + Math.sin(a / .35 * Math.PI) * .18 * (1 - a / .35) - (1 - Math.min(1, a / .15)) * .5 : 1;
       if (u.head) { u.kick = Math.max(0, (u.kick || 0) - dt); u.head.position.y = .32 - u.kick * .4; }
-      m.scale.set(sc * (1 + (TOWERS[b.k] ? (b.lv || 0) * .1 : 0)), sc * (b.busy ? 1 + Math.sin(T * 7 + b.id) * .018 : 1), sc);
+      const bg = u.big || 1; m.scale.set(bg * sc * (1 + (TOWERS[b.k] ? (b.lv || 0) * .1 : 0)), bg * sc * (b.busy ? 1 + Math.sin(T * 7 + b.id) * .018 : 1), bg * sc);
       if (u.spin && (b.busy || b.k === 'hq')) u.spin.rotation[u.axis] += dt * (b.k === 'hq' ? .8 : 2.4 + (b.lv || 0) * 1.4);
       if (b.busy && (b.k === 'smelt' || b.k === 'refine' || b.k === 'mess') && Math.random() < dt * 1.6) this.puff(m.position.x + (b.k === 'smelt' ? .22 : .2), b.k === 'smelt' ? 1.1 : .9, m.position.z - (b.k === 'smelt' ? .2 : .2), b.k === 'smelt' ? 0xb9b4bd : 0xe6e2d4, .08);
       if (u.bub) { // 泡泡：缺料顯示缺什麼；塞滿顯示自己的產品

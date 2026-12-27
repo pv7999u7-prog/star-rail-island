@@ -1,6 +1,6 @@
 // 電腦試玩：兩種基地一起過 4 週，檢查訂單做得到、戰力目標蓋得到、決戰難度合理
-import { Sim, newState, frontState, KINDS, TOWERS, ROLES, WEEK, dow, weekOf, powerGoal, sendGoal, labGoal, powerOf, autoPlace, frontMap, TECHS } from '../sim.js?v=10';
-import { Battle } from '../battle.js?v=10';
+import { Sim, newState, frontState, KINDS, TOWERS, ROLES, WEEK, dow, weekOf, powerGoal, sendGoal, labGoal, powerOf, autoPlace, frontMap, TECHS } from '../sim.js?v=11';
+import { Battle } from '../battle.js?v=11';
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } };
 class Player {
   constructor(role, tier) { this.s = newState(role); this.g = new Sim(this.s); this.R = ROLES[role]; this.tier = tier; this.log = []; this.fronts(); }
@@ -13,7 +13,7 @@ class Player {
     const { s, g, R } = this, hq = s.b[0], d = s.day; if (s.phase === 'raid') return;
     if (d === 1) { this.a = this.put('drill', 7, 9); this.l0 = this.link(this.a, hq); this.run('主'); g.remove(this.l0); this.m = this.put(R.pf, 9, 8); this.link(this.a, this.m); this.link(this.m, hq); }
     if (d === 3) { this.w = this.put('drill', 3, 1); this.sw = this.put('saw', 5, 2); this.link(this.w, this.sw); this.link(this.sw, hq); }
-    if (d === 4) { this.x = this.put(R.xf, 9, 6); this.link(this.m, this.x); this.link(hq, this.x); this.link(this.x, hq); }
+    if (d === 4) { this.x = this.put(R.xf, 14, 6); this.link(this.m, this.x); this.link(hq, this.x); this.link(this.x, hq); }
     if (d === 5) { const e = this.put('drill', 11, 1), m2 = this.put(R.pf, 13, 3); this.link(e, m2); this.link(m2, hq); }
     if (d > 4 && this.s.coins > 700) for (const b of s.b.slice(1)) if (s.coins > 500) g.upgrade(b); if (d > 4) for (const l of s.lines) if (s.coins > 500) g.addCar(l);
     if (s.phase === 'main') this.run('主'); g.startPhase('chal', this.tier); this.run('挑');
@@ -46,7 +46,7 @@ for (const tier of [0, 2]) {
   }
 }
 // 四塊新土地：各蓋一條生產線，確認貨會回到倉庫、離線也會算
-import { LANDS } from '../sim.js?v=10';
+import { LANDS } from '../sim.js?v=11';
 for (const role of ['steel', 'fuel']) {
   const s = newState(role), g = new Sim(s); s.day = 30; s.coins = 99999; for (const i of ['plank', 'steel', 'fuel', 'ration', 'chip']) s.stock[i] = 500; ok(new Sim({ ...newState(role), day: 4, coins: 9999 }).landError('farm'), '太早就能開墾');
   const line = (h, a, b) => { let m; for (const c of h.cells(b)) { const r = h.extend(a, [], ...c, 40); if (r?.done && (!m || r.path.length < m.path.length)) m = r; } const l = m && h.addLine(a, b, m.path, m.z); ok(l, `${h.land} 接不到 ${a.k}→${b.k}`); return l; };
@@ -56,5 +56,10 @@ for (const role of ['steel', 'fuel']) {
     ok(!h.place('lab', 0, 9) && !h.place('lab', 8, 5), '研究所不該蓋在新土地'); const n = s.stock[item]; for (let i = 0; i < 1200; i++) g.step(.1); ok(s.stock[item] > n, `${id} 沒產出 ${item}`); console.log(role, LANDS[id].name, '2 分鐘', item, s.stock[item] - n);
   }
   const c = JSON.parse(JSON.stringify(s)), q = new Sim(c), n = c.stock.ration; ok(q.subs.length === 4 && q.subs[0].s.lines.length === 2, '存檔讀回土地不見'); q.offline(1); ok(c.stock.ration > n, '離線沒生產');
+}
+{ // 佔格與間距
+  const s = newState('steel'), g = new Sim(s); s.day = 9; s.coins = 9999; s.stock.fuel = 99; const a = g.place('arms', 14, 1);
+  ok(a && a.n === 2 && g.cells(a).length === 4, '兵工廠不是 2×2'); ok(!g.place('saw', 16, 1) && !g.place('saw', 13, 0), '太近也能蓋'); ok(g.place('saw', 14, 4), '隔一格應該能蓋'); ok(g.fit('depot', 15, 4) === null, '分站放到太近的地方'); ok(!g.place('depot', 18, 13), '超出地圖也能蓋');
+  const old = newState('steel'); old.day = 9; old.b.push({ id: 90, k: 'arms', x: 9, y: 6, lv: 0, inb: {}, out: 0, p: 0, paid: 80 }, { id: 91, k: 'depot', x: 8, y: 5, lv: 0, inb: {}, out: 0, p: 0, paid: 80 }); const o = new Sim(old); ok(o.cells(o.byId.get(90)).length === 1 && o.cell.size === 6, '舊建築被改大'); o.offline(1);
 }
 console.log(bad ? `失敗 ${bad} 項` : '全部通過'); process.exit(bad ? 1 : 0);
