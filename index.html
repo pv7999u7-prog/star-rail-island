@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>前線補給站</title>
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div id="sky"></div>
@@ -30,6 +30,7 @@
 <aside id="panel" hidden></aside>
 <div id="tip" hidden></div>
 <nav id="bar" hidden></nav>
+<div id="zoom"><button id="z-in" aria-label="放大">＋</button><button id="z-out" aria-label="縮小">－</button></div>
 <div id="ok" hidden><button id="ok-n" aria-label="取消">取消</button><button id="ok-y" aria-label="確定">蓋在這裡</button></div>
 <div id="toast" role="status"></div>
 <main id="title">
@@ -43,6 +44,6 @@
 <script>
 window.addEventListener('error',function(e){var b=document.getElementById('boot');if(b)b.textContent='載入失敗：'+(e.message||'請重新整理');});
 </script>
-<script type="module" src="game.js?v=7"></script>
+<script type="module" src="game.js?v=8"></script>
 </body>
 </html>

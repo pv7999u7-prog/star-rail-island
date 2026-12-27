@@ -1,8 +1,8 @@
 // 前線補給站：操作、每日流程、存檔、家長專區
-import { Sim, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, BUF, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=7';
-import { View } from './view.js?v=7';
-import { ICON } from './icons.js?v=7';
-import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=7';
+import { Sim, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, BUF, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=8';
+import { View } from './view.js?v=8';
+import { ICON } from './icons.js?v=8';
+import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=8';
 const $ = q => document.querySelector(q), ic = k => `<span class="ic">${ICON[k]}</span>`, kic = k => `<span class="ic">${ICON[k]}</span>`;
 const Q = new URLSearchParams(location.search), FAST = Q.has('test') ? +(Q.get('test') || 1) : 1;
 document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = ICON[e.dataset.i]; });
@@ -55,7 +55,7 @@ function enter(n, skip) {
   if (first) s.date = t;
   const mail = s.inbox.splice(0).filter(m => sim.receive(m));
   D = null; playing = true; warned = false; hintOn = true; rec(); save(); view.sync(sim); view.night(false); document.body.classList.remove('night');
-  $('#title').hidden = true; for (const q of ['#top', '#bar', '#order']) $(q).hidden = false; bar(); ui(); layout(); hello();
+  $('#title').hidden = true; for (const q of ['#top', '#bar', '#order']) $(q).hidden = false; bar(); ui(); layout(); zoomed(); hello();
   if (s.closed) return closed();
   if (got || mail.length) return harvest(got || { got: {}, coins: 0 }, mail); flow();
 }
@@ -94,6 +94,7 @@ function flowOf(items) {
 function help() {
   modal(`<h2>怎麼玩</h2><div class="help"><h3>目標</h3><p>把訂單要的貨送到指揮部。左邊的卡片會寫要送什麼、還差多少。</p>
   <h3>蓋機器</h3><p>點下面的機器，再點地圖上的格子，按「蓋在這裡」。採集站只能蓋在礦石、原油或樹林上，其他機器蓋在空草地。</p>
+  <h3>放大地圖</h3><p>兩指張開可以放大，放大後用一指拖空地可以移動。也可以按右邊的 ＋ 和 －。</p>
   <h3>鋪補給路</h3><p>手指按住一座機器，一路拖到另一座機器或指揮部再放開。卡車會自己來回載貨。直接接到指揮部的礦石，不會變成鋼材。</p>
   <h3>配方</h3><div class="flow">${Object.keys(KINDS).filter(k => KINDS[k].in && sim.mine(k)).map(row).join('')}</div>
   <h3>每週一次決戰</h3><p>第 7 天殭屍會沿著彎彎的路走向主堡，一共 6 波，最後一波有王。平常每天到前線，把攻擊塔蓋在路旁邊，戰力補到上面寫的數字。每週的路線都不一樣，塔會收回庫存，可以免費重新擺。</p><div class="flow">${Object.entries(TOWERS).filter(([k]) => sim.mine(k)).map(([k, d]) => `<div><span>${ic(k)}${d.name}</span>${d.tech ? '（要研發）' : ''}${d.desc}</div>`).join('')}</div>
@@ -140,7 +141,7 @@ function mateFort() {
 }
 function fortChanged() { mateFort(); view.sync(A); route(); hello('fort'); save(); }
 const route = () => view.route(front() && !B ? F.s.path : null);
-function setView(f) { if (B) return; cancelTool(); select(null); A = f === true ? F : f || sim; if (f) mateFort(); view.load(A); view.sync(A); route(); bar(); ui(); layout(); }
+function setView(f) { if (B) return; cancelTool(); select(null); A = f === true ? F : f || sim; if (f) mateFort(); view.load(A); view.sync(A); route(); bar(); ui(); layout(); zoomed(); }
 const swap = () => { if (!modalOpen && playing && !frozen) { if (B) return toast('先守住！'); sfx.tap(); setView(!front()); } };
 $('#pw').onclick = swap;
 // 寄送：連線時直接送；同一台就放進另一個基地的信箱；都沒有就先留在待寄
@@ -167,7 +168,7 @@ async function drop() { const m = net.mod; Object.assign(net, { on: false, code:
 async function connect(code) {
   if (code !== undefined && !/^\d{4}$/.test(code)) return toast('請輸入 4 個數字'); modal('<h2>連線中…</h2><p>第一次要等幾秒</p>');
   try {
-    if (!net.mod) { net.mod = await import('./net.js?v=7'); net.mod.onMessage(onNet); }
+    if (!net.mod) { net.mod = await import('./net.js?v=8'); net.mod.onMessage(onNet); }
     const me = { cls: 'knight', name: ROLES[s.role].name, lv: 1, stage: 1 }, cb = { onPeer: () => { hello(); clearTimeout(net.t); net.t = setTimeout(() => { if (net.on && !net.peer) drop().then(() => { toast('對方不是前線補給站，已離開'); if (teamOpen()) team(); }); }, 15000); }, onDisconnect: lost, onError: m => toast(m) };
     const got = code === undefined ? await net.mod.createRoom(me, cb) : await net.mod.joinRoom(code, me, cb); if (!got) throw new Error('連線取消'); Object.assign(net, { on: true, code: got.code, host: code === undefined }); hello(); team();
   } catch (e) { net.on = false; team(String(e.message || e).replace(/[<>&]/g, '')); }
@@ -224,7 +225,7 @@ let shots = [];
 function goRaid(w) {
   cancelTool(); select(null); A = F; mateFort(); view.load(F); view.sync(F); shots = [];
   B = net.peer && !net.host ? new Remote(w, (t, d) => net.mod.send(t, d)) : new Battle(F, w, (t, d) => { onRaid(t, d); if (!net.peer) return; if (t === 'shot') shots.push([d.d.x, d.d.y, +d.x.toFixed(1), +d.y.toFixed(1)]); else net.mod.send('ev', [t, t === 'end' ? { r: d, hp: B.hp, kills: B.kills } : t === 'wave' ? d : { k: d.k, x: d.x, y: d.y }]); });
-  view.battle = B; view.route(null); view.night(true); document.body.classList.add('night'); sfx.alarm(); bar(); ui(); layout();
+  view.battle = B; view.route(null); view.night(true); document.body.classList.add('night'); sfx.alarm(); bar(); ui(); layout(); zoomed();
 }
 // 支援用誰的資源：自己的；兩人同一台時，另一種由另一個基地出
 const aidStock = k => { const d = SUPPORT[k]; return !d.role || d.role === s.role ? s.stock[d.item] || 0 : mate.type === 'local' && mate.role === d.role ? localMate()?.stock[d.item] || 0 : -1; };
@@ -338,7 +339,7 @@ function chooseTool(k) {
 const rangeOf = d => A.towerStats(d).range;
 function reroute() { if (front()) fortChanged(); }
 function cancelTool() { view.range(null); tool = null; ghost = null; drag = null; view.cells(null); view.path(null); view.ghost(null); view.sync(A); if (!sel) view.select(null); $('#ok').hidden = true; if (playing) barState(); }
-function setGhost(x, y) { if (!A.canPlace(tool, x, y)) { sfx.no(); return toast(tool === 'drill' ? '採集站要蓋在原料或樹林上' : front() ? (tool === 'wall' ? '拒馬要放在路上' : '攻擊塔要蓋在路旁的空地') : '這一格不能蓋'); } ghost = [x, y]; view.ghost(tool, x, y, true, A.raw(x, y)); view.sync(A); if (TOWERS[tool]?.range) view.range({ x, y }, rangeOf({ k: tool, lv: 0 })); sfx.tap(); const [px, py] = view.screen(x, y + .6), e = $('#ok'); e.hidden = false; e.style.left = Math.max(125, Math.min(innerWidth - 125, px)) + 'px'; e.style.top = Math.min(innerHeight - 180, py) + 'px'; findHint(); }
+function setGhost(x, y) { if (!A.canPlace(tool, x, y)) { sfx.no(); return toast(tool === 'drill' ? '採集站要蓋在原料或樹林上' : front() ? (tool === 'wall' ? '拒馬要放在路上' : '攻擊塔要蓋在路旁的空地') : '這一格不能蓋'); } ghost = [x, y]; view.ghost(tool, x, y, true, A.raw(x, y)); view.sync(A); if (TOWERS[tool]?.range) view.range({ x, y }, rangeOf({ k: tool, lv: 0 })); sfx.tap(); $('#ok').hidden = false; placeOk(); findHint(); }
 $('#ok-n').onclick = () => { sfx.tap(); cancelTool(); ui(); };
 $('#ok-y').onclick = () => { if (!ghost) return; const k = tool, [x, y] = ghost, b = A.place(k, x, y); cancelTool(); if (front() && A.stored(k)) setTimeout(() => { if (!tool && front() && A.stored(k)) chooseTool(k); }, 60); if (!b) return toast('這裡蓋不了'); view.sync(A); view.burst(x, y, 0xfff1d6); sfx.put(); rec().built++; reroute(); save(); ui(); };
 
@@ -371,6 +372,15 @@ $('#panel').addEventListener('click', e => {
 
 // ── 手指操作：從機器拖曳就是鋪補給路，點一下就是選取 ──
 const cv = $('#cv'), same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1]; let down = null;
+// 兩指縮放、空地單指拖曳移動。點到殭屍的手指不算，所以兩人同時點殭屍不會變成縮放
+const pts = new Map(); let pinch = null;
+function placeOk() { if (!ghost) return; const [px, py] = view.screen(ghost[0], ghost[1] + .6), e = $('#ok'); e.style.left = Math.max(125, Math.min(innerWidth - 125, px)) + 'px'; e.style.top = Math.max(70, Math.min(innerHeight - 180, py)) + 'px'; }
+function zoomed() { placeOk(); $('#z-out').disabled = view.z <= 1.01; $('#z-in').disabled = view.z >= 3.49; }
+const zoomBtn = k => () => { sfx.tap(); if (!playing || modalOpen) return; const p = view.pad, cx = (p.l + innerWidth - p.r) / 2, cy = (p.t + innerHeight - p.b) / 2; view.zoomAt(view.z * k, cx, cy); if (view.z < 1.05) view.zoomReset(); zoomed(); };
+$('#z-in').onclick = zoomBtn(1.5); $('#z-out').onclick = zoomBtn(1 / 1.5);
+const spread = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+cv.addEventListener('wheel', e => { e.preventDefault(); if (playing && !modalOpen) { view.zoomAt(view.z * Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); zoomed(); } }, { passive: false });
+const lift = e => { pts.delete(e.pointerId); if (pinch && !pts.size) { pinch = null; if (view.z < 1.05) view.zoomReset(); zoomed(); return true; } return !!pinch; };
 cv.addEventListener('pointerdown', e => {
   if (!playing || modalOpen || frozen) return;
   if (B && !tool) {
@@ -378,10 +388,15 @@ cv.addEventListener('pointerdown', e => {
     let best = null; for (const z of B.z) { const [x, y] = view.screen(z.x, z.y, ZOMBIES[z.k].boss ? .9 : .45), d = Math.hypot(x - e.clientX, y - e.clientY); if (d < 52 && (!best || d < best.d)) best = { z, d }; }
     if (best) { B.tap(best.z); view.puff((best.z.x - (W - 1) / 2), .6, best.z.y - (H - 1) / 2, 0xffffff, .12, .3); sfx.shot(); return; }
   }
-  if (down) return; const c = view.pick(e.clientX, e.clientY); down = { id: e.pointerId, c }; try { cv.setPointerCapture(e.pointerId); } catch {}
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pts.size === 2) { drag = null; down = null; view.path(null); const m = spread(); pinch = { ...m, z: view.z }; try { cv.setPointerCapture(e.pointerId); } catch {} return; }
+  if (down || pinch) return; const c = view.pick(e.clientX, e.clientY); down = { id: e.pointerId, c, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch {}
   if (tool || !c) return; const b = A.cell.get(key(...c)); if (b) drag = { from: b, path: [], done: null, last: c, moved: false };
 });
 cv.addEventListener('pointermove', e => {
+  const q = pts.get(e.pointerId); if (q) { const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY;
+    if (pinch) { if (pts.size === 2) { const m = spread(); view.panBy(m.x - pinch.x, m.y - pinch.y); view.zoomAt(pinch.z * m.d / pinch.d, m.x, m.y); pinch.x = m.x; pinch.y = m.y; placeOk(); } return; }
+    if (down && !drag && down.id === e.pointerId && view.z > 1) { if (down.pan || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) { if (!down.pan) { down.pan = true; view.panBy(e.clientX - down.x, e.clientY - down.y); } else view.panBy(dx, dy); placeOk(); } return; } }
   if (!down || e.pointerId !== down.id || !drag) return; const c = view.pick(e.clientX, e.clientY); if (!c || same(c, drag.last)) return; drag.last = c;
   const d = drag, at = A.cell.get(key(...c)); if (at === d.from) { d.path = []; d.done = null; view.path(null); return; }
   if (!d.moved) { d.moved = true; select(null); if (front() || (d.from.k === 'hq' && !A.s.b.some(b => A.supply(b)))) { drag = null; sfx.no(); return toast(front() ? '前線不用鋪路' : '要從機器拖到指揮部'); } }
@@ -389,7 +404,7 @@ cv.addEventListener('pointermove', e => {
   d.err = d.done ? A.lineError(d.from, d.done) : ''; view.path(d.path, !!d.err || d.path.length * A.railCost() > s.coins); findHint();
 });
 const up = e => {
-  if (!down || e.pointerId !== down.id) return; const c = down.c, d = drag; down = null; drag = null; view.path(null); if (e.type === 'pointercancel' || modalOpen) return; if (!c) return select(null);
+  if (lift(e)) return; if (!down || e.pointerId !== down.id) return; if (down.pan) { down = null; return; } const c = down.c, d = drag; down = null; drag = null; view.path(null); if (e.type === 'pointercancel' || modalOpen) return; if (!c) return select(null);
   if (tool) { const u = view.pick(e.clientX, e.clientY); if (u) setGhost(...u); return; }
   if (d?.moved) {
     if (!d.done) { if (d.path.length) { sfx.no(); toast('要一路拖到另一座機器或指揮部'); } return ui(); }
@@ -450,6 +465,7 @@ function loop(now) {
   if (playing && !frozen && !modalOpen) { const k = s.day + s.phase + JSON.stringify(sim.progress()); if (k !== progKey) { progKey = k; stuck = 0; } else stuck += dt * FAST; }
   if (B && !frozen) { let n = dt * FAST * (B.remote ? 1 : B.speed); while (n > 0 && B) { B.step(Math.min(.05, n)); n -= .05; } if (B && !B.remote && net.peer && (snapT += dt) > .1) { snapT = 0; net.mod.send('snap', B.snap(shots.splice(0, 40)), { reliable: false }); } }
   if ((uiT += dt) > .25) { uiT = 0; if (playing && !frozen) ui(); }
+  if (drag?.moved && view.z > 1 && down) { const q = pts.get(down.id); if (q) { const p = view.pad, m = 46, sp = 260 * dt, mx = q.x < p.l + m ? sp : q.x > innerWidth - p.r - m ? -sp : 0, my = q.y < p.t + m ? sp : q.y > innerHeight - p.b - m ? -sp : 0; if (mx || my) view.panBy(mx, my); } }
   if (D && !playing) { D.step(dt); if (D.over) demo(); }
   view.frame(A, dt);
 }

@@ -65,6 +65,24 @@ async def land(p):
   await p.c('#b-land'); await p.c('[data-open=mine]'); await p.c('[data-y]'); await p.w(400); await p.build('drill',10,1); await p.build('fab',8,3); await p.drag((10,1),(9,1),(8,1),(8,2),(8,3)); await p.drag((7,4),(8,4),(8,3)); await p.drag((8,3),(7,3),(7,4)); await p.ok('礦山三條路','__g.s.lands[1].lines.length==3'); await p.ev('for(let i=0;i<900;i++)__g.sim.step(.1)'); await p.ok('做出晶片','__g.s.stock.chip>3'); await p.w(400); await p.shot('land_mine')
   await p.c('[data-a=home]'); await p.ok('回主基地','__g.A===__g.sim'); await p.c('#pw'); await p.ok('到前線','__g.front()'); await p.ev('__g.save()'); await p.open(); await p.c('#slots [data-n="1"]'); await p.w(300); await p.ok('重開還在','__g.s.lands.length==2&&__g.sim.subs[1].s.lines.length==3')
   for i,k in enumerate(('forest','port')): await p.ev(f'__g.s.day=30;__g.s.coins=9999;Object.assign(__g.s.stock,{{ration:99,fuel:99,chip:99,plank:99}});__g.setView(__g.sim.openLand("{k}"))'); await p.w(400); await p.shot('land_'+k)
+async def zoom(p):
+  await p.g.set_viewport_size({'width':844,'height':390}); await p.open(); await p.start('steel'); gap='(()=>{const a=__g.view.screen(7,9,0),b=__g.view.screen(8,9,0);return b[0]-a[0]})()'; g0=await p.ev(gap)
+  await p.c('#z-in'); await p.c('#z-in'); g1=await p.ev(gap); say('一格寬度',round(g0),'→',round(g1)); await p.ok('按鈕放大','__g.view.z>2.2')
+  # 用合成觸控：手指 a、b
+  await p.ev('''window.T=(t,id,x,y)=>document.querySelector("#cv").dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:x,clientY:y,bubbles:true}));window.at=(x,y)=>__g.view.screen(x,y,0)''')
+  await p.ev('(()=>{const a=at(6,5);T("pointerdown",1,500,200);for(let i=1;i<=10;i++)T("pointermove",1,500-i*9,200-i*8);T("pointerup",1,410,120);const b=at(6,5);window.pan=[b[0]-a[0],b[1]-a[1]]})()'); await p.ok('單指移動跟著手指','Math.abs(pan[0]+90)<2&&Math.abs(pan[1]+80)<2&&__g.s.b.length==1')
+  await p.ev('(()=>{const h=[[7,9],[8,9]];for(let i=0;i<30&&(at(7,9)[1]>240||at(7,9)[0]<300);i++)__g.view.panBy(at(7,9)[0]<300?20:0,at(7,9)[1]>240?-20:0)})()')
+  await p.build('drill',7,9); await p.ok('放大後蓋得準','__g.s.b.length==2&&__g.s.b[1].x==7&&__g.s.b[1].y==9'); await p.shot('zoom_in')
+  n='__g.s.lines.length'; await p.ev('(()=>{const a=at(7,9);T("pointerdown",1,a[0],a[1]);T("pointerdown",2,a[0]+120,a[1]);for(let i=1;i<=10;i++){T("pointermove",1,a[0]+i*3,a[1]);T("pointermove",2,a[0]+120-i*3,a[1])}T("pointerup",1,0,0);T("pointerup",2,0,0)})()'); await p.ok('從機器上兩指縮小，不會誤鋪路',n+'==0&&__g.view.z<1.6&&!__g.modal')
+  for i in range(5):
+    if await p.ev('document.querySelector("#z-out").disabled'): break
+    await p.c('#z-out')
+  await p.ok('縮回原本大小',f'Math.abs({gap}-{g0})<.01'); await p.drag((7,9),(8,9),(9,9),(10,8),(11,7)); await p.ok('正常大小照樣鋪路',n+'==1')
+  # 決戰：兩人同時點兩隻殭屍不會縮放
+  await p.week('missile','gun'); await p.open(); await p.c('#slots [data-n="1"]'); await p.w(400)
+  while await p.ev('__g.modal'): await p.go(); await p.w(200)
+  await p.ev('__g.goRaid(1);__g.B.raid.x=900;for(let i=0;i<120;i++)__g.B.step(.05)'); await p.ev('''window.T=(t,id,x,y)=>document.querySelector("#cv").dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:x,clientY:y,bubbles:true}))''')
+  await p.ev('(()=>{const [a,b]=[__g.B.z[0],__g.B.z.at(-1)];window.H=[a,b,a.hp,b.hp];const s=[a,b].map(z=>__g.view.screen(z.x,z.y,.45));s.forEach((q,i)=>T("pointerdown",i+1,...q));s.forEach((q,i)=>T("pointermove",i+1,q[0]+40*i,q[1]));s.forEach((q,i)=>T("pointerup",i+1,...q))})()'); await p.ok('兩人同點殭屍不縮放','__g.view.z==1&&H[0].hp<H[2]&&H[1].hp<H[3]')
 async def net(b):
   A=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'甲'); B=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'乙')
   for p,r,args in((A,'steel',('missile','gun')),(B,'fuel',('tesla','fire'))): await p.open(); await p.start(r); await p.week(*args)
@@ -100,6 +118,6 @@ async def main():
   async with async_playwright() as pw:
     b=await (pw.webkit if PART=='safari' else pw.chromium).launch()
     if PART=='net': await net(b)
-    else: await {'base':base,'safari':base,'raid':raid,'land':land,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
+    else: await {'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
     await b.close(); say('完成')
 asyncio.run(main())

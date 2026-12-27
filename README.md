@@ -12,6 +12,6 @@
 - `view.js` 3D 畫面，`game.js` 操作與流程，`icons.js` 圖示
 - `_tmp/bot.mjs` 電腦試玩 4 週：訂單、戰力目標、決戰難度
 - `_tmp/ui.py <base|safari|raid|land|local|net|size> <輸出資料夾>` 介面測試；`net` 會真的連線，請單獨跑
-- 改 JS／CSS 後，把所有 `?v=7` 一起換成新數字
+- 改 JS／CSS 後，把所有 `?v=8` 一起換成新數字
 
 Three.js 為 MIT 授權。

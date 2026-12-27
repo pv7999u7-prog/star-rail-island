@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=7';
-import { ICON } from './icons.js?v=7';
+import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=8';
+import { ICON } from './icons.js?v=8';
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl: (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n),
@@ -157,10 +157,10 @@ export class View {
     Object.assign(this.sun.shadow.camera, { left: -10, right: 10, top: 9, bottom: -9, near: 1, far: 36 });
     this.scene.add(this.hemi, this.sun); this.objs = new Map(); this.trains = new Map(); this.crops = new Map(); this.puffs = []; this.pets = []; this.time = 0;
     this.tex = {}; for (const i in ITEMS) { const im = new Image(), t = this.tex[i] = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; im.onload = () => { t.needsUpdate = true; }; im.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(ICON[i]); }
-    this.sky(); this.overlay();
+    this.z = 1; this.px = this.py = 0; this.sky(); this.overlay();
   }
   load(sim) { // 換地圖：基地或前線
-    this.clear(); if (this.land) { this.scene.remove(this.land); this.land.traverse(o => o.geometry?.dispose()); } this.land = new THREE.Group(); this.scene.add(this.land); this.crops.clear();
+    this.zoomReset(); this.clear(); if (this.land) { this.scene.remove(this.land); this.land.traverse(o => o.geometry?.dispose()); } this.land = new THREE.Group(); this.scene.add(this.land); this.crops.clear();
     const terrain = (x, y) => sim.terrain(x, y), front = sim.s.front; seed = 7; const K = new Kit(), rock = new Kit();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const t = terrain(x, y), X = wx(x), Z = wz(y), odd = (x + y) % 2;
@@ -220,8 +220,16 @@ export class View {
       return (box[1] - box[0]) / 2 <= aw && (box[3] - box[2]) / 2 <= ah; };
     let lo = 8, hi = 100; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (fit(m)) hi = m; else lo = m; } fit(hi);
     const cx = (box[0] + box[1]) / 2, cy = (box[2] + box[3]) / 2, tx = (pad.l + (w - pad.r)) / 2, ty = (pad.t + (h - pad.b)) / 2;
-    c.setViewOffset(w, h, (cx + 1) / 2 * w - tx, (1 - cy) / 2 * h - ty, w, h); c.updateMatrixWorld();
+    this.off = [(cx + 1) / 2 * w - tx, (1 - cy) / 2 * h - ty]; this.window(); c.updateMatrixWorld();
   }
+  // 縮放與移動：z 倍率，px、py 是可視範圍左上角
+  window() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight, z = this.z, k = 1 - 1 / z, lim = (p, n) => Math.max(-n * k * .3, Math.min(n * k * 1.3, p));
+    this.px = lim(this.px, w); this.py = lim(this.py, h); this.cam.setViewOffset(w, h, this.off[0] + this.px, this.off[1] + this.py, w / z, h / z);
+  }
+  zoomAt(z, sx, sy) { const bx = this.px + sx / this.z, by = this.py + sy / this.z; this.z = Math.max(1, Math.min(3.5, z)); this.px = bx - sx / this.z; this.py = by - sy / this.z; this.window(); }
+  panBy(dx, dy) { this.px -= dx / this.z; this.py -= dy / this.z; this.window(); }
+  zoomReset() { this.z = 1; this.px = this.py = 0; if (this.off) this.window(); }
   screen(x, y, h = 0) { const v = new THREE.Vector3(wx(x), h, wz(y)).project(this.cam); return [(v.x + 1) / 2 * this.canvas.clientWidth, (1 - v.y) / 2 * this.canvas.clientHeight]; }
   pick(px, py) {
     const v = new THREE.Vector2(px / this.canvas.clientWidth * 2 - 1, 1 - py / this.canvas.clientHeight * 2), rc = new THREE.Raycaster(); rc.setFromCamera(v, this.cam);
