@@ -62,3 +62,4 @@ export const ICON = {
   port: S(`<path d="M2 35c5-4 8-4 12 0s8 4 12 0 8-4 12 0 6 3 8 1v8H2z" fill="#59bde0"/><path d="M7 32l4-9h27l-4 9z" fill="#d9583f"/><rect x="14" y="15" width="9" height="8" fill="#e9b93c"/><rect x="24" y="11" width="9" height="12" fill="#4fa35a"/>`),
   depot: S(`<path d="M5 41V20L24 9l19 11v21z" fill="#6f7d4a"/><path d="M3 21L24 8l21 13" fill="none" stroke="#4d5933" stroke-width="4"/><rect x="13" y="24" width="22" height="17" fill="#3b3f63"/><rect x="15" y="31" width="9" height="10" fill="#d99a4e"/><rect x="25" y="33" width="8" height="8" fill="#c3cede"/><path d="M36 13V3l8 3-8 3" fill="#d9583f"/>`),
 };
+ICON.smelt2 = ICON.smelt; ICON.refine2 = ICON.refine;

@@ -1,8 +1,8 @@
 // 前線補給站：操作、每日流程、存檔、家長專區
-import { Sim, isHq, sizeOf, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, BUF, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=11';
-import { View } from './view.js?v=11';
-import { ICON } from './icons.js?v=11';
-import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=11';
+import { Sim, isHq, sizeOf, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, RATE, RAW, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=12';
+import { View } from './view.js?v=12';
+import { ICON } from './icons.js?v=12';
+import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=12';
 const $ = q => document.querySelector(q), ic = k => `<span class="ic">${ICON[k]}</span>`, kic = k => `<span class="ic">${ICON[k]}</span>`;
 const Q = new URLSearchParams(location.search), FAST = Q.has('test') ? +(Q.get('test') || 1) : 1;
 document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = ICON[e.dataset.i]; });
@@ -61,7 +61,7 @@ function enter(n, skip) {
 }
 function chooseRole(n) {
   const other = get(SAVE(3 - n), null)?.role;
-  modal(`<h2>選你的基地</h2><p>兩種基地的資源不一樣，後面要互相寄送才做得出新武器。兄弟兩人請<b>各選一種</b>。</p><div class="pick two">${Object.entries(ROLES).map(([k, d]) => `<button data-r="${k}">${ic(d.P)}${d.name}<small>生產${ITEMS[d.P].name}和${ITEMS[d.X].name}<br>專長：${TOWERS[d.small].name}、${TOWERS[d.big].name}${other === k ? `<br><b>${3 - n} 號基地已經選了這種</b>` : ''}</small></button>`).join('')}</div><button class="btn sub" data-x>返回</button>`,
+  modal(`<h2>選你的基地</h2><p>兩種基地的資源不一樣。一個人也能做出全部的武器，互相寄送可以做更多。兄弟兩人請<b>各選一種</b>。</p><div class="pick two">${Object.entries(ROLES).map(([k, d]) => `<button data-r="${k}">${ic(d.P)}${d.name}<small>生產${ITEMS[d.P].name}和${ITEMS[d.X].name}<br>專長：${TOWERS[d.small].name}、${TOWERS[d.big].name}${other === k ? `<br><b>${3 - n} 號基地已經選了這種</b>` : ''}</small></button>`).join('')}</div><button class="btn sub" data-x>返回</button>`,
     { '[data-r]': e => { put(SAVE(n), newState(e.dataset.r)); enter(n); }, '[data-x]': closeModal });
 }
 function harvest(g, mail = []) {
@@ -77,33 +77,40 @@ function flow() {
   if (s.phase === 'raid') return raidIntro();
   const o = sim.order(), k = s.day + s.phase; if (!o || s.seen === k) return; s.seen = k; const need = `<div class="goods">${Object.entries(o.need).map(([i, n]) => `<div>${ic(i)}${n}</div>`).join('')}</div>`;
   if (s.phase === 'main') {
-    const nk = [...Object.keys(KINDS), ...Object.keys(TOWERS)].filter(x => DEF(x).day === s.day && s.day > 1 && sim.mine(x)), lg = labGoal(s.day), e = dow(s.day) === 1 && s.day > 1 ? { name: '新的一週', desc: '重新擺塔，繼續擴建基地。' } : EVENTS[dow(s.day) - 1], sg = sendGoal(s.day);
+    const nk = [...Object.keys(KINDS), ...Object.keys(TOWERS)].filter(x => sim.dayOf(x) === s.day && s.day > 1 && sim.mine(x)), lg = labGoal(s.day), e = dow(s.day) === 1 && s.day > 1 ? { name: '新的一週', desc: '重新擺塔，繼續擴建基地。' } : EVENTS[dow(s.day) - 1], sg = sendGoal(s.day);
     modal(`<h2>第 ${s.day} 天・${e.name}</h2><p>${e.desc}</p><div class="next">${ic('zed')}<div><b>殭屍還有 ${daysLeft(s.day)} 天到</b><br>決戰要戰力 ${raidGoal(s.day)}，今天要到 ${powerGoal(s.day)}，現在 ${sim.power()}</div></div>${dow(s.day) === 1 && s.day > 1 ? `<div class="next">${ic('castle')}<div><b>新的路線！</b><br>殭屍這週走不同的路。你的塔都收回庫存了，到前線免費重新擺。</div></div>` : ''}${nk.map(x => `<div class="next">${ic(x)}<div><b>新解鎖：${DEF(x).name}</b><br>${DEF(x).desc}</div></div>`).join('')}${Object.entries(LANDS).map(([k, L]) => L.day === s.day ? `<div class="next">${ic(k)}<div><b>可以開墾新土地：${L.name}</b><br>${L.tip}。按上面的「土地」。</div></div>` : L.day === s.day + 1 ? `<div class="next hide">${ic(k)}<div><b>明天開放一塊新土地</b><br>先存 ${L.coins} 金幣和${Object.keys(L.res(ROLES[s.role])).map(i => ITEMS[i].name).join('、')}。</div></div>` : '').join('')}<h3>今天的任務</h3><div class="help"><p>1. 訂單「${o.title}」：${o.text}</p><p>2. 到前線蓋攻擊塔，戰力達到 ${powerGoal(s.day)}</p>${sg ? `<p>3. 寄 ${sg} 份${ITEMS[ROLES[s.role].P].name}給隊友</p>` : ''}${lg ? `<p>${sg ? 4 : 3}. 到研究所研發一項</p>` : ''}<p>全部完成多拿 60 金幣。</p></div>${need}${flowOf(Object.keys(o.need))}<button class="btn" data-go>開工</button>`, { '[data-go]': () => { closeModal(); sfx.horn(); ui(); } });
   } else modal(`<h2>挑戰單：${o.title}</h2><p>${o.text}</p>${need}${flowOf(Object.keys(o.need))}<button class="btn" data-go>開始挑戰</button>`, { '[data-go]': () => { closeModal(); ui(); } });
 }
 // 配方列（row）和做法列（flowOf）；做法的一列就是一條補給路
 const chip = (i, n) => `<span>${ic(i)}${n ? n + ' ' : ''}${ITEMS[i].name}</span>`;
 const row = k => { const d = KINDS[k]; return `<div>${Object.entries(sim.need(k)).map(([i, n]) => chip(i, n)).join('＋')}<b>→</b><span>${kic(k)}${d.name}</span><b>→</b>${chip(d.out, 1)}</div>`; };
+const maker = i => Object.keys(KINDS).find(k => KINDS[k].out === i);
 function flowOf(items) {
-  const rails = [], recipes = [], Q0 = ROLES[s.role].Q, from = i => { if (i === Q0) return `<span>${ic('hq')}指揮部</span>`; const mk = Object.keys(KINDS).find(k => KINDS[k].out === i); return mk ? `<span>${kic(mk)}${KINDS[mk].name}</span>` : `<span>${kic('drill')}${ITEMS[i].name}採集站</span>`; };
-  const add = (i, to) => { const mk = i !== Q0 && Object.keys(KINDS).find(k => KINDS[k].out === i); if (mk) { for (const n of Object.keys(KINDS[mk].in)) add(n, `<span>${kic(mk)}${KINDS[mk].name}</span>`); if (!recipes.includes(KINDS[mk].desc)) recipes.push(KINDS[mk].desc); }
-    const h = `<div>${from(i)}<b>→</b>${chip(i)}<b>→</b>${to}</div>`; if (!rails.includes(h)) rails.push(h); };
-  items.forEach(i => add(i, `<span>${ic('rail')}指揮部</span>`));
-  return `<p class="note"><b>要鋪 ${rails.length} 條補給路</b>，一列就是一條。手指按住左邊的機器，拖到右邊再放開。</p><div class="flow">${rails.join('')}</div>${recipes.length ? `<p class="note">${recipes.join('；')}</p>` : ''}${items.includes(ROLES[s.role].X) ? `<p class="note"><b>${ITEMS[Q0].name}要請隊友寄</b>，會放在指揮部倉庫。沒有隊友就按「隊友」向總部買。</p>` : ''}`;
+  const rails = [], recipes = [], hq = `<span>${ic('hq')}指揮部</span>`, has = (i, a, b) => s.lines.some(l => { const f = sim.byId.get(l.from), t = sim.byId.get(l.to); return sim.itemOf(l) === i && isHq(f) === a && (b ? KINDS[t.k]?.out === b : isHq(t)); });
+  const put = (from, i, to, ok) => { if (!rails.some(r => r.from === from && r.i === i && r.to === to)) rails.push({ from, i, to, ok }); };
+  const add = i => { // 把 i 做出來送回指揮部
+    const mk = maker(i), me = mk ? `<span>${kic(mk)}${KINDS[mk].name}</span>` : `<span>${kic('drill')}${ITEMS[i].name}採集站</span>`;
+    if (mk) { for (const n of Object.keys(KINDS[mk].in)) if (RAW.includes(n)) put(`<span>${kic('drill')}${ITEMS[n].name}採集站</span>`, n, me, has(n, false, i)); else { add(n); put(hq, n, me, has(n, true, i)); } if (!recipes.includes(KINDS[mk].desc)) recipes.push(KINDS[mk].desc); }
+    put(me, i, hq, has(i, false));
+  };
+  items.forEach(add); const left = rails.filter(r => !r.ok).length, { X, Q } = ROLES[s.role];
+  return `<p class="note"><b>${left ? `還要鋪 ${left} 條補給路` : '路都接好了'}</b>，一列就是一條。手指按住左邊的機器，拖到右邊再放開。</p><div class="flow">${rails.map(r => `<div class="${r.ok ? 'ok' : ''}">${r.from}<b>→</b>${chip(r.i)}<b>→</b>${r.to}${r.ok ? '<em>已接好</em>' : ''}</div>`).join('')}</div>${recipes.length ? `<p class="note">${recipes.join('；')}</p>` : ''}${items.includes(X) ? `<p class="note"><b>${ITEMS[Q].name}可以自己做</b>，但你的地圖只有 1 格${ITEMS[sim.need(maker(Q)) && Object.keys(sim.need(maker(Q)))[0]].name}。請隊友寄會更多。</p>` : ''}`;
 }
 function help() {
   modal(`<h2>怎麼玩</h2><div class="help"><h3>目標</h3><p>把訂單要的貨送到指揮部。左邊的卡片會寫要送什麼、還差多少。</p>
   <h3>蓋機器</h3><p>點下面的機器，再點地圖上的格子，按「蓋在這裡」。採集站只能蓋在礦石、原油或樹林上，其他機器蓋在空地。建築之間至少要空一格，讓路可以通過。研究所、倉庫分站、兵工廠這些大建築要 2×2 的空地。</p>
   <h3>指揮部旁邊太擠</h3><p>第 4 天起可以蓋「倉庫分站」，它和指揮部共用倉庫。蓋在工廠旁邊，收貨、出貨都可以接它，每塊土地最多 3 座。</p>
   <h3>放大地圖</h3><p>兩指張開可以放大，放大後用一指拖空地可以移動。也可以按右邊的 ＋ 和 －。</p>
-  <h3>鋪補給路</h3><p>手指按住一座機器，一路拖到另一座機器或指揮部再放開。卡車會自己來回載貨。直接接到指揮部的礦石，不會變成鋼材。</p>
+  <h3>鋪補給路</h3><p>手指按住一座機器，一路拖到另一座機器或指揮部再放開。卡車會自己載貨。直接接到指揮部的原料，不會變成加工品。</p>
+  <h3>每分鐘做多少、運多少</h3><p>採集站、工廠、道路用同一張表，<b>三個都同一級就剛剛好</b>。路長路短都一樣。</p><table class="rates"><tr><th></th><th>1 級</th><th>2 級</th><th>3 級</th></tr><tr><td>採集站、小工廠、道路</td>${RATE.map(n => `<td>${n}</td>`).join('')}</tr><tr><td>大煉製廠（兩條路合計）</td>${RATE.map(n => `<td>${n * 2}</td>`).join('')}</tr></table><p>研發、藍圖和好天氣會讓整條線一起變快，所以還是剛剛好。</p>
+  <h3>一座建築接幾條路</h3><table class="rates"><tr><th></th><th>佔地</th><th>進</th><th>出</th></tr><tr><td>採集站</td><td>1 格</td><td>0</td><td>1</td></tr><tr><td>煉鋼、煉油、木工、軍糧</td><td>1 格</td><td>1</td><td>1</td></tr><tr><td>大煉鋼、大煉油</td><td>2×2</td><td>2</td><td>2</td></tr><tr><td>兵工、化工、晶片</td><td>2×2</td><td>兩種原料各 1</td><td>1</td></tr><tr><td>指揮部、倉庫分站</td><td>2×2</td><td>不限</td><td>不限</td></tr></table><p>鋼材、燃料這些加工品都要先送回倉庫，再從倉庫運去下一座工廠。想把貨留著研發或蓋塔，就點那條路按「暫停運送」。</p>
   <h3>配方</h3><div class="flow">${Object.keys(KINDS).filter(k => KINDS[k].in && sim.mine(k)).map(row).join('')}</div>
   <h3>每週一次決戰</h3><p>第 7 天殭屍會沿著彎彎的路走向主堡，一共 6 波，最後一波有王。平常每天到前線，把攻擊塔蓋在路旁邊，戰力補到上面寫的數字。每週的路線都不一樣，塔會收回庫存，可以免費重新擺。</p><div class="flow">${Object.entries(TOWERS).filter(([k]) => sim.mine(k)).map(([k, d]) => `<div><span>${ic(k)}${d.name}</span>${d.tech ? '（要研發）' : ''}${d.desc}</div>`).join('')}</div>
-  <h3>新土地</h3><p>第 5、8、15、22 天各開放一塊新土地，有的農作物多，有的礦產多。按上面的「土地」開墾和切換。</p><div class="flow">${['mess', 'fab'].map(row).join('')}</div>
+  <h3>新土地</h3><p>第 5、8、15、22 天各開放一塊新土地，有的農作物多，有的礦產多。按上面的「土地」開墾和切換。</p><div class="flow">${['mess', 'fab'].map(row).join('')}</div><p>有的土地整塊都比較快，採集、加工、運送一起加速。</p>
   <h3>研發</h3><p>第 2 天可以蓋研究所。研發會用掉倉庫的資源，能解鎖更強的攻擊塔，還能增加傷害、射速和射程。</p>
-  <h3>和隊友互相幫忙</h3><p>你有${ITEMS[ROLES[s.role].P].name}，隊友有${ITEMS[ROLES[s.role].Q].name}。按上面的「隊友」可以寄資源、連線一起守。打殭屍時點牠們就能幫忙，兩個人一起點更快。守不住也不會損失東西。</p>
+  <h3>和隊友互相幫忙</h3><p>你的${ITEMS[ROLES[s.role].P].name}多，隊友的${ITEMS[ROLES[s.role].Q].name}多。自己的地圖只夠養 1 座${KINDS[ROLES[s.role].xf].name}，互相寄就能多開好幾座。按上面的「隊友」可以寄資源、連線一起守。打殭屍時點牠們就能幫忙，兩個人一起點更快。守不住也不會損失東西。</p>
   <h3>機器上面冒出圖示</h3><p>圖示在閃：機器缺這種原料。圖示不閃：做好的貨堆滿了，要鋪補給路運走。點機器可以看原因。</p>
-  <h3>想要更快</h3><p>點機器可以升級，點補給路可以加拖車，也可以多蓋一座採集站。</p>
+  <h3>想要更快</h3><p>點機器或補給路都可以升級。整條線一起升同一級才會變快，只升一個會被最慢的那個卡住。點工廠可以看到是誰最慢。</p>
   <h3>蓋錯了</h3><p>點它，再按「拆除」，金幣全部退還。</p></div><button class="btn" data-go>知道了</button>`, { '[data-go]': () => { closeModal(); ui(); } });
 }
 $('#b-help').onclick = () => { sfx.tap(); if (playing && !modalOpen) help(); };
@@ -154,13 +161,13 @@ function give(item, n) { const g = sim.send(item, n); if (!g) return toast(`倉�
 function team(msg = '') {
   mateFort(); const R = ROLES[s.role], m = mate, st = i => s.stock[i] || 0;
   const line = (i) => `<div class="who">${ic(i)}<div><b>${ITEMS[i].name}</b><br>倉庫有 ${st(i)}</div>${[10, 20].map(n => `<button class="btn sub" data-give="${i}" data-n="${n}" ${st(i) < n ? 'disabled' : ''}>寄 ${n}</button>`).join('')}</div>`;
-  modal(`<h2>隊友</h2><div class="who">${ic(m.type === 'bot' ? 'bot' : 'mate')}<div><b>${m.type === 'net' ? '已連線：' + ROLES[m.role].name : m.type === 'local' ? `同一台的 ${m.name}（${ROLES[m.role].name}）` : '還沒有隊友，先由機器人守另一半'}</b><br>${m.type === 'bot' ? '機器人的戰力和你一樣' : `第 ${m.day} 天，戰力 ${powerOf(m.fort, m.tech)}`}</div>${(m.other || m).day > s.day ? `<button class="btn" data-catch>跟上第 ${(m.other || m).day} 天</button>` : ''}</div>${m.other || (m.type === 'net' && !sameWeek(m)) ? '<p class="note"><b>你們在不同週，路線不一樣</b>，要同一週才能一起守。落後的人可以按「跟上」，會附補給包。</p>' : ''}${m.type !== 'bot' && m.role === s.role ? '<p class="note"><b>你們選了同一種基地</b>，可以一起守，但寄來的東西做不了新武器。</p>' : ''}${msg ? `<p><b>${msg}</b></p>` : ''}
+  modal(`<h2>隊友</h2><div class="who">${ic(m.type === 'bot' ? 'bot' : 'mate')}<div><b>${m.type === 'net' ? '已連線：' + ROLES[m.role].name : m.type === 'local' ? `同一台的 ${m.name}（${ROLES[m.role].name}）` : '還沒有隊友，先由機器人守另一半'}</b><br>${m.type === 'bot' ? '機器人的戰力和你一樣' : `第 ${m.day} 天，戰力 ${powerOf(m.fort, m.tech)}`}</div>${(m.other || m).day > s.day ? `<button class="btn" data-catch>跟上第 ${(m.other || m).day} 天</button>` : ''}</div>${m.other || (m.type === 'net' && !sameWeek(m)) ? '<p class="note"><b>你們在不同週，路線不一樣</b>，要同一週才能一起守。落後的人可以按「跟上」，會附補給包。</p>' : ''}${m.type !== 'bot' && m.role === s.role ? '<p class="note"><b>你們選了同一種基地</b>，可以一起守，但寄來的東西和自己做的一樣。</p>' : ''}${msg ? `<p><b>${msg}</b></p>` : ''}
   <h3>兩台連線</h3>${net.on ? `<p class="note">房號</p><div class="code">${net.code}</div><p class="note">${net.peer ? '連線中，可以一起防守' : '等隊友輸入這個房號…'}</p><button class="btn sub" data-off>離開連線</button>` : `<p class="note">一台按「開房間」，另一台輸入 4 位數字。</p><div class="row"><button class="btn" data-host>開房間</button><input id="room" inputmode="numeric" maxlength="4" placeholder="房號" aria-label="房號"><button class="btn" data-join>加入</button></div>`}
   <h3>寄給隊友</h3>${line(R.P)}${line('plank')}<p class="note">${s.outbox.length ? `還有 ${s.outbox.reduce((a, b) => a + b.n, 0)} 份在等隊友連線。` : `今天寄了 ${s.sent} 份。寄 1 份有 2 金幣謝禮。`}</p>
-  <h3>需要${ITEMS[R.Q].name}</h3><div class="who">${ic(R.Q)}<div><b>請隊友寄給你</b><br>倉庫有 ${st(R.Q)}</div><button class="btn sub" data-buy>向總部買 ${BUY.n} 份</button></div>
+  <h3>需要${ITEMS[R.Q].name}</h3><div class="who">${ic(R.Q)}<div><b>自己做，或請隊友寄</b><br>倉庫有 ${st(R.Q)}</div><button class="btn sub" data-buy>向總部買 ${BUY.n} 份</button></div>
   <button class="btn sub" data-x>關閉</button>`, {
     '[data-x]': () => { closeModal(); ui(); flow(); }, '[data-give]': e => { give(e.dataset.give, +e.dataset.n); team(); }, '[data-host]': () => connect(), '[data-catch]': () => { const d = (mate.other || mate).day; if (sim.catchUp(d)) { newFront(); save(); hello(); sfx.win(); toast(`跟上了，現在是第 ${d} 天`); if (front()) setView(true); } team(); }, '[data-join]': () => connect($('#room').value), '[data-off]': async () => { await drop(); team(); },
-    '[data-buy]': () => ask(`向總部買${ITEMS[R.Q].name}`, `${BUY.n} 份要 ${BUY.cost} 金幣，你有 ${s.coins} 金幣。請隊友寄是免費的。`, '買', () => { if (sim.buy()) { sfx.coin(); save(); } else toast('金幣不夠'); team(); }, () => team()) });
+    '[data-buy]': () => ask(`向總部買${ITEMS[R.Q].name}`, `${BUY.n} 份要 ${BUY.cost} 金幣，你有 ${s.coins} 金幣。自己做或請隊友寄都不用錢。`, '買', () => { if (sim.buy()) { sfx.coin(); save(); } else toast('金幣不夠'); team(); }, () => team()) });
   $('#card').dataset.team = 1;
 }
 const teamOpen = () => modalOpen && $('#card').dataset.team && $('#card').querySelector('[data-give]');
@@ -169,7 +176,7 @@ async function drop() { const m = net.mod; Object.assign(net, { on: false, code:
 async function connect(code) {
   if (code !== undefined && !/^\d{4}$/.test(code)) return toast('請輸入 4 個數字'); modal('<h2>連線中…</h2><p>第一次要等幾秒</p>');
   try {
-    if (!net.mod) { net.mod = await import('./net.js?v=11'); net.mod.onMessage(onNet); }
+    if (!net.mod) { net.mod = await import('./net.js?v=12'); net.mod.onMessage(onNet); }
     const me = { cls: 'knight', name: ROLES[s.role].name, lv: 1, stage: 1 }, cb = { onPeer: () => { hello(); clearTimeout(net.t); net.t = setTimeout(() => { if (net.on && !net.peer) drop().then(() => { toast('對方不是前線補給站，已離開'); if (teamOpen()) team(); }); }, 15000); }, onDisconnect: lost, onError: m => toast(m) };
     const got = code === undefined ? await net.mod.createRoom(me, cb) : await net.mod.joinRoom(code, me, cb); if (!got) throw new Error('連線取消'); Object.assign(net, { on: true, code: got.code, host: code === undefined }); hello(); team();
   } catch (e) { net.on = false; team(String(e.message || e).replace(/[<>&]/g, '')); }
@@ -193,9 +200,10 @@ function onNet(t, d) {
 }
 // ── 土地 ──
 const landName = g => g === F ? '前線' : g.main ? LANDS[g.land].name : '主基地';
+const fastOf = k => `。整塊地快 ${Math.round(LANDS[k].rich * 100 - 100)}%`;
 function lands() {
-  const R = ROLES[s.role], own = [sim, ...sim.subs].map((g, i) => `<div class="who">${ic(i ? g.land : 'base')}<div><b>${landName(g)}</b><br>${i ? LANDS[g.land].tip : `生產${ITEMS[R.P].name}和${ITEMS[R.X].name}，有研究所`}</div>${g === A ? '<b>在這裡</b>' : `<button class="btn" data-go2="${i}">前往</button>`}</div>`).join('');
-  const more = Object.entries(LANDS).filter(([k]) => !s.lands.some(l => l.id === k)).map(([k, L]) => { const err = sim.landError(k), c = L.res(R), wait = s.day < L.day; return `<div class="who ${wait ? 'done' : ''}">${ic(k)}<div><b>${L.name}</b><br>${L.tip}<div class="res"><span class="${s.coins < L.coins ? 'no' : ''}">${ic('coin')}${L.coins}</span>${Object.entries(c).map(([i, n]) => `<span class="${(s.stock[i] || 0) < n ? 'no' : ''}">${ic(i)}${s.stock[i] || 0}/${n}</span>`).join('')}</div></div>${wait ? `<b>第 ${L.day} 天開放</b>` : `<button class="btn ${err ? 'sub' : ''}" data-open="${k}">開墾</button>`}</div>`; }).join('');
+  const R = ROLES[s.role], own = [sim, ...sim.subs].map((g, i) => `<div class="who">${ic(i ? g.land : 'base')}<div><b>${landName(g)}</b><br>${i ? LANDS[g.land].tip + fastOf(g.land) : `生產${ITEMS[R.P].name}和${ITEMS[R.X].name}，有研究所`}</div>${g === A ? '<b>在這裡</b>' : `<button class="btn" data-go2="${i}">前往</button>`}</div>`).join('');
+  const more = Object.entries(LANDS).filter(([k]) => !s.lands.some(l => l.id === k)).map(([k, L]) => { const err = sim.landError(k), c = L.res(R), wait = s.day < L.day; return `<div class="who ${wait ? 'done' : ''}">${ic(k)}<div><b>${L.name}</b><br>${L.tip}${fastOf(k)}<div class="res"><span class="${s.coins < L.coins ? 'no' : ''}">${ic('coin')}${L.coins}</span>${Object.entries(c).map(([i, n]) => `<span class="${(s.stock[i] || 0) < n ? 'no' : ''}">${ic(i)}${s.stock[i] || 0}/${n}</span>`).join('')}</div></div>${wait ? `<b>第 ${L.day} 天開放</b>` : `<button class="btn ${err ? 'sub' : ''}" data-open="${k}">開墾</button>`}</div>`; }).join('');
   modal(`<h2>我的土地</h2><p>每塊土地產的東西不一樣，全部送回同一個倉庫。沒在看的土地也會繼續生產。</p><div class="tech">${own}</div>${more ? `<h3>可以開墾</h3><div class="tech">${more}</div>` : ''}<button class="btn sub" data-go>關閉</button>`, {
     '[data-go2]': e => { const g = [sim, ...sim.subs][+e.dataset.go2]; closeModal(); setView(g); flow(); }, '[data-go]': () => { closeModal(); ui(); flow(); },
     '[data-open]': e => { const k = e.dataset.open, no = sim.landError(k), L = LANDS[k]; if (no) return toast(no); ask(`開墾${L.name}？`, `要用掉 ${L.coins} 金幣和 ${Object.entries(L.res(R)).map(([i, n]) => n + ' 份' + ITEMS[i].name).join('、')}。`, '開墾', () => { const g = sim.openLand(k); if (g) { save(); sfx.win(); setView(g); toast(`${L.name}開墾完成！`); } }, lands); } });
@@ -206,7 +214,7 @@ function lab() {
   const has = s.b.some(b => b.k === 'lab'), row = id => { const t = TECHS[id], l = s.tech[id] || 0, max = l >= t.lv, c = sim.techCost(id), err = sim.techError(id), on = s.lab?.id === id;
     return `<div class="who ${max ? 'done' : ''}">${ic(id === 'big' || id === 'top' ? ROLES[s.role][id] : id === 'laser' ? 'laser' : { dmg: 'power', spd: 'fast', rng: 'far', prod: 'smelt', hq: 'castle' }[id])}<div><b>${t.name(s.role)}${t.lv > 1 ? `　${l} 級` : ''}</b><br>${t.desc}${max ? '' : `<div class="res"><span class="${s.coins < c.coins ? 'no' : ''}">${ic('coin')}${c.coins}</span>${Object.entries(c.res).map(([k, n]) => `<span class="${(s.stock[k] || 0) < n ? 'no' : ''}">${ic(k)}${s.stock[k] || 0}/${n}</span>`).join('')}</div>`}</div>${max ? '<b>完成</b>' : on ? `<b>還要 ${Math.ceil(s.lab.left)} 秒</b>` : `<button class="btn ${err ? 'sub' : ''}" data-t="${id}">研發</button>`}</div>`; };
   modal(`<h2>研發</h2><p>${has ? s.lab ? '研究所忙碌中，一次只能研發一項。收班後也會繼續。' : '選一項開始，會用掉倉庫的資源。' : '<b>要先在基地蓋一座研究所。</b>'}</p><div class="tech">${Object.keys(TECHS).map(row).join('')}</div><button class="btn" data-go>關閉</button>`, {
-    '[data-t]': e => { const id = e.dataset.t, no = sim.techError(id); if (no) return toast(no); const c = sim.techCost(id); ask(TECHS[id].name(s.role), `${TECHS[id].desc}。要用掉 ${c.coins} 金幣和 ${Object.entries(c.res).map(([k, n]) => n + ' 份' + ITEMS[k].name).join('、')}，需要 ${Math.round(c.time)} 秒。`, '開始研發', () => { if (sim.research(id)) { sfx.rail(); save(); } ui(); lab(); }, lab); },
+    '[data-t]': e => { const id = e.dataset.t, no = sim.techError(id); if (no) return toast(no + ([sim, ...sim.subs].some(g => g.s.lines.some(l => !l.off && isHq(g.byId.get(l.from)) && no.includes(ITEMS[g.itemOf(l)].name))) ? '。點運往工廠的路可以暫停，先存起來' : '')); const c = sim.techCost(id); ask(TECHS[id].name(s.role), `${TECHS[id].desc}。要用掉 ${c.coins} 金幣和 ${Object.entries(c.res).map(([k, n]) => n + ' 份' + ITEMS[k].name).join('、')}，需要 ${Math.round(c.time)} 秒。`, '開始研發', () => { if (sim.research(id)) { sfx.rail(); save(); } ui(); lab(); }, lab); },
     '[data-go]': () => { closeModal(); ui(); flow(); } });
 }
 $('#b-lab').onclick = () => { sfx.tap(); if (B) return toast('先守住！'); if (playing && !modalOpen) lab(); };
@@ -258,7 +266,7 @@ function closed(now) {
   if (now) { s.closed = true; save(); sfx.horn(); }
   select(null); cancelTool(); frozen = true; view.night(true); document.body.classList.add('night'); for (const q of ['#bar', '#order', '#tip']) $(q).hidden = true;
   if (A !== sim) { A = sim; view.load(sim); view.sync(sim); view.night(true); }
-  const r = rec(), nx = s.phase === 'raid' ? s.day : s.day + 1, nk = Object.keys(KINDS).find(x => KINDS[x].day === nx && sim.mine(x)), last = dow(nx) === WEEK;
+  const r = rec(), nx = s.phase === 'raid' ? s.day : s.day + 1, nk = Object.keys(KINDS).find(x => sim.dayOf(x) === nx && sim.mine(x)), last = dow(nx) === WEEK;
   const next = `<div class="next">${ic('zed')}<div><b>${last ? '明天就是決戰！' : `殭屍還有 ${daysLeft(nx)} 天到`}</b><br>你的戰力 ${sim.power()}，明天要到 ${powerGoal(nx)}。</div></div>${nk && nx > 1 ? `<div class="next hide">${ic(nk)}<div><b>明天會送來一台新機器</b><br>猜猜是什麼？</div></div>` : ''}`;
   modal(`<h2>今天收班囉</h2><p>卡車今晚會繼續跑，明天來看收成。</p>${next}<div id="ask">${r.face ? '<p>謝謝指揮官，明天見！</p>' : `<p>今天好玩嗎？</p><div class="row"><button class="btn sub" data-f="3">很好玩</button><button class="btn sub" data-f="2">還可以</button><button class="btn sub" data-f="1">不好玩</button></div>`}</div>${free() ? '<button class="btn" data-next>馬上玩下一天</button><button class="btn sub" data-x>回到標題</button>' : '<button class="btn" data-x>回到標題</button>'}`,
     { '[data-f]': e => { r.face = +e.dataset.f; put(SAVE(slot), s0()); $('#ask').innerHTML = '<p>謝謝指揮官，明天見！</p>'; }, '[data-x]': home, '[data-next]': () => enter(slot, true) });
@@ -272,7 +280,7 @@ function home() { save(); if (B) stopRaid(); drop(); playing = false; frozen = f
 const DEF = k => KINDS[k] || PROPS[k];
 function bar() {
   const T = Object.keys(TOWERS), M = Object.keys(KINDS), list = (front() ? T : [...M, ...Object.keys(DECOS)]).filter(k => A.mine(k));
-  $('#bar').innerHTML = (B ? Object.entries(SUPPORT).filter(([k]) => aidStock(k) >= 0 && (k !== 'horn' || s.lands.length)).map(([k, d]) => `<button data-aid="${k}">${ic(k)}${d.name}<small>${ic(d.item)}<span data-cd></span></small></button>`).join('') : '') + list.map(k => { const d = DEF(k), un = A.unlocked(k); return `<button data-k="${k}" class="${un ? '' : 'lock'}">${kic(k)}${d.name}${A.stored(k) ? `<span class="badge">${A.stored(k)}</span>` : ''}<small>${un ? A.stored(k) ? '庫存免費擺' : ic('coin') + d.cost + Object.entries(d.res || {}).map(([i, n]) => ic(i) + n).join('') : d.tech ? '要研發' : s.day === d.day ? '等訂單' : `第 ${d.day} 天`}</small></button>`; }).join('');
+  $('#bar').innerHTML = (B ? Object.entries(SUPPORT).filter(([k]) => aidStock(k) >= 0 && (k !== 'horn' || s.lands.length)).map(([k, d]) => `<button data-aid="${k}">${ic(k)}${d.name}<small>${ic(d.item)}<span data-cd></span></small></button>`).join('') : '') + list.map(k => { const d = DEF(k), un = A.unlocked(k); return `<button data-k="${k}" class="${un ? '' : 'lock'}">${kic(k)}${d.name}${A.stored(k) ? `<span class="badge">${A.stored(k)}</span>` : ''}<small>${un ? A.stored(k) ? '庫存免費擺' : ic('coin') + d.cost + Object.entries(d.res || {}).map(([i, n]) => ic(i) + n).join('') : d.tech ? '要研發' : s.day === A.dayOf(k) ? '等訂單' : `第 ${A.dayOf(k)} 天`}</small></button>`; }).join('');
   $('#bar').querySelectorAll('[data-k]').forEach(b => { b.onclick = () => chooseTool(b.dataset.k); });
   $('#bar').querySelectorAll('[data-aid]').forEach(b => { b.onclick = () => { const k = b.dataset.aid, d = SUPPORT[k]; if (!B) return; cancelTool(); if (aid === k) aid = null; else if (B.cd[k] > 0) toast(`還要等 ${Math.ceil(B.cd[k])} 秒`); else if (aidStock(k) < d.n) toast(`倉庫的${ITEMS[d.item].name}不夠，要 ${d.n} 份`); else if (k === 'horn') { if (B.support(k, 0, 0)) aidPay(k); } else { aid = k; toast('點地圖上要' + (k === 'bomb' ? '轟炸' : '冷凍') + '的地方'); } sfx.tap(); barState(); }; }); barState();
 }
@@ -306,34 +314,35 @@ $('#order').addEventListener('click', e => { const a = e.target.closest('[data-a
 
 // 找出訂單還缺哪一步（新手引導和提示共用）
 let hint = null, stuck = 0, progKey = '';
+const nm = b => b.k === 'hq' ? '指揮部' : KINDS[b.k].name;
 function missing(item, to) {
-  const ext = item === ROLES[s.role].Q && !isHq(to), mk = !ext && Object.keys(KINDS).find(k => KINDS[k].out === item), src = ext ? s.b.filter(isHq) : s.b.filter(b => !isHq(b) && sim.outOf(b) === item);
-  if (ext && !(s.stock[item] > 0)) return { text: `倉庫沒有${ITEMS[item].name}。按上面的「隊友」，請他寄來或向總部買` };
-  if (!src.length) {
-    if (mk) return { kind: mk, text: `先蓋一座${KINDS[mk].name}（${KINDS[mk].desc}）` };
-    let best = null; for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) if (sim.raw(x, y) === item && sim.canPlace('drill', x, y)) { const d = Math.abs(x - to.x) + Math.abs(y - to.y); if (d > 1 && (!best || d < best.d)) best = { x, y, d }; }
-    return { kind: 'drill', at: best, text: tool === 'drill' ? `點發亮的${ITEMS[item].name}格子` : `點下面的「採集站」，蓋在${ITEMS[item].name}上` };
+  if (!isHq(to) && !RAW.includes(item)) { // 加工品從倉庫拿
+    if (!(s.stock[item] > 0)) return missing(item, s.b[0]);
+    return s.lines.some(l => l.to === to.id && sim.itemOf(l) === item) ? null : { link: [s.b[0], to], text: `手指從指揮部拖到${nm(to)}，把${ITEMS[item].name}運過去` };
   }
-  const linked = src.find(b => s.lines.some(l => l.from === b.id && (l.to === to.id || (isHq(to) && isHq(sim.byId.get(l.to))))));
-  if (!linked) { const b = src[0]; return { link: [b, to], text: `手指從${b.k === 'hq' ? '指揮部' : KINDS[b.k].name}拖到${to.k === 'hq' ? '指揮部' : KINDS[to.k].name}，鋪一條補給路` }; }
-  if (mk) for (const i in KINDS[mk].in) { const m = missing(i, linked); if (m) return m; }
-  return null;
+  const mk = maker(item), src = s.b.filter(b => !isHq(b) && sim.outOf(b) === item), ok = b => s.lines.some(l => l.from === b.id && (l.to === to.id || (isHq(to) && isHq(sim.byId.get(l.to)))));
+  const linked = src.find(ok); if (linked) { if (mk) for (const i in KINDS[mk].in) { const m = missing(i, linked); if (m) return m; } return null; }
+  const spare = src.find(b => !sim.full(b)) || src.find(b => !mk && sim.outs(b).every(l => isHq(sim.byId.get(l.to)))); // 還沒接路的，或只是把原料送回指揮部的
+  if (spare) return { link: [spare, to], text: `手指從${nm(spare)}拖到${nm(to)}，鋪一條補給路` };
+  if (mk) return { kind: mk, text: `先蓋一座${KINDS[mk].name}（${KINDS[mk].desc}）` };
+  let best = null; for (let y = 0; y < sim.h; y++) for (let x = 0; x < sim.w; x++) if (sim.raw(x, y) === item && sim.canPlace('drill', x, y)) { const d = Math.abs(x - to.x) + Math.abs(y - to.y); if (d > 1 && (!best || d < best.d)) best = { x, y, d }; }
+  return { kind: 'drill', at: best, text: tool === 'drill' ? `點發亮的${ITEMS[item].name}格子` : `點下面的「採集站」，蓋在${ITEMS[item].name}上` };
 }
 function findHint() {
   const o = A === sim && sim.order(), was = hint?.text; hint = null; if (front() && !B && hintOn) hint = tool ? { text: tool === 'wall' ? '放在路上，殭屍經過會變慢' : '蓋在路旁邊，圈圈碰到越多路越好' } : sim.power() < powerGoal(s.day) ? { text: '點下面的攻擊塔，再點路旁邊的空地' } : null;
   if (A.main && hintOn && !A.s.lines.length) hint = tool === 'drill' ? { text: '點發亮的原料格' } : A.s.b.length < 2 ? { kind: 'drill', text: `先蓋採集站：${LANDS[A.land].tip}` } : { text: '從採集站拖到工廠或運輸站。運輸站會把貨送回主基地' };
   const auto = s.day === 1 && s.phase === 'main';
   if (o && (auto || hintOn || stuck > 25)) { for (const i in o.need) if ((hint = missing(i, s.b[0]))) break;
-    if (!hint) { hint = { text: o.type === 'rate' ? '想更快：再蓋一座採集站和工廠，或把它們升級。兩條線會比一條快' : '路線接好了，等卡車把貨送到指揮部' }; } }
+    if (!hint) { hint = { text: o.type === 'rate' ? '想更快：採集站、工廠、道路一起升級，或再接一條新的生產線' : '路線接好了，等卡車把貨送到指揮部' }; } }
   $('#tip').hidden = !hint || modalOpen || !!drag || !!ghost || !$('#panel').hidden && innerWidth < 1000; if (hint && was !== hint.text) $('#tip').textContent = hint.text; else if (hint) $('#tip').textContent = hint.text;
-  let g = null; if (hint?.link && !drag) { const [a, b] = hint.link; let best = null; for (const c of sim.cells(b)) { const r = sim.extend(a, [], c[0], c[1], 30); if (r?.done && (!best || r.path.length < best.path.length)) best = r; } if (best) g = [[a.x, a.y], ...best.path, best.z]; else if (isHq(a) || isHq(b)) { hint = { kind: 'depot', text: '指揮部旁邊太擠，接不過去。在工廠旁邊蓋一座「倉庫分站」，改接它就好' }; $('#tip').textContent = hint.text; } }
+  let g = null; if (hint?.link && !drag) { const [a, b] = hint.link; let best = null; let A0 = a; const hubs = b => isHq(b) ? s.b.filter(isHq) : [b]; for (const p of hubs(a)) for (const q of hubs(b)) for (const c of sim.cells(q)) { const r = sim.extend(p, [], c[0], c[1], 30); if (r?.done && (!best || r.path.length < best.path.length)) { best = r; A0 = p; } } if (best) g = [[A0.x, A0.y], ...best.path, best.z]; else if (isHq(a) || isHq(b)) { hint = { kind: 'depot', text: '指揮部旁邊太擠，接不過去。在工廠旁邊蓋一座「倉庫分站」，改接它就好' }; $('#tip').textContent = hint.text; } }
   view.guide(g); view.point(hint?.at && tool === 'drill' && !ghost ? { ...hint.at, h: .9 } : null);
 }
 
 // ── 蓋東西 ──
 function chooseTool(k) {
   if (modalOpen) return; sfx.tap(); if (tool === k) return cancelTool(); cancelTool(); select(null); aid = null; const d = DEF(k), no = A.short(k);
-  if (!A.unlocked(k)) return toast(d.tech ? '先到「研發」解鎖這座塔' : s.day === d.day ? '先完成今天的第一張訂單' : `${d.name}第 ${d.day} 天才會送來`);
+  if (!A.unlocked(k)) return toast(d.tech ? '先到「研發」解鎖這座塔' : s.day === A.dayOf(k) ? '先完成今天的第一張訂單' : `${d.name}第 ${A.dayOf(k)} 天才會送來`);
   if (no) return toast(no);
   tool = k; const c = []; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (A.fit(k, x, y)) c.push([x, y]); view.cells(c); if (!hint) toast(k === 'drill' ? '點發亮的原料格' : TOWERS[k] ? d.name + '：' + d.desc : d.size === 2 ? `${d.name}佔 2×2 格，點一塊空地` : '點一格空地'); ui();
 }
@@ -347,27 +356,41 @@ $('#ok-y').onclick = () => { if (!ghost) return; const k = tool, [x, y] = ghost,
 // ── 選取與升級 ──
 function select(o) { sel = o; view.select(o && !o.path ? { x: o.x + (sizeOf(o) === 2 ? .5 : 0), y: o.y + (sizeOf(o) === 2 ? .5 : 0), s: sizeOf(o) === 2 ? 1.9 : 1 } : null); view.path(o?.path || null); view.range(o && TOWERS[o.k]?.range ? o : null, o && TOWERS[o.k]?.range ? rangeOf(o) : 0); $('#panel').hidden = !o; panelHtml = ''; if (o) panel(); if (playing) findHint(); }
 let panelHtml = '';
-function why(b) { // 卡住的原因和解法
-  const outs = A.s.lines.filter(l => l.from === b.id), item = ITEMS[A.outOf(b)].name, haul = outs.reduce((n, l) => n + A.haul(l), 0), k = outs.length && haul < A.perMin(b) && b.out >= BUF / 2 ? 'out' : A.stuck(b);
-  if (k === 'out') return `<p class="warn">${!outs.length ? `${item}堆滿了，拖一條路把它運走。` : haul < A.perMin(b) ? `${item}運不完：出去的卡車每分鐘只能運 ${haul} 份。點那條路加拖車，或再鋪一條。` : `${item}堆滿了：下一站收不下，要升級下一站或多蓋一座。`}</p>`;
-  if (k === 'in') return '<p class="tipc">在等原料。可以升級採集站、幫送原料的卡車加拖車，或多接一座採集站。</p>';
-  if (k === 'full') return `<p class="tipc">全速生產中，原料送來得比較快。想做更多可以${A.upgradeCost(b) ? '升級，或' : ''}再蓋一座${KINDS[b.k].name}。</p>`;
-  return '';
+const lvN = l => (l.cars || 0) + 1, part = (name, i, v, slow) => `<div class="${slow ? 'slow' : ''}"><small>${name}</small><span>${i ? ic(i) : ''}<b>${v}</b></span></div>`;
+function why(b) { // 進料、加工、運走三段的速度並排，標出最慢的那一段
+  const make = A.perMin(b), need = Object.keys(A.need(b.k) || {}), outs = A.outs(b), out = outs.reduce((n, l) => n + A.haul(l), 0), seg = [];
+  for (const i of need) { const ls = A.ins(b).filter(l => A.itemOf(l) === i); seg.push({ name: '送進來', i, ls, v: ls.reduce((n, l) => { const f = A.byId.get(l.from); return n + Math.min(A.haul(l), isHq(f) ? 1e9 : A.perMin(f) / Math.max(1, A.outs(f).length)); }, 0) }); }
+  seg.push({ name: b.k === 'drill' ? '採收' : '加工', v: make, me: true }, { name: '運走', i: A.outOf(b), v: out, ls: outs, out: true }); const v = Math.round(Math.min(...seg.map(x => x.v))), even = seg.every(x => Math.round(x.v) === v);
+  const h = `<p class="note"><b>每分鐘幾份</b></p><div class="rate">${seg.map(x => part(x.name, x.i, Math.round(x.v), !even && Math.round(x.v) === v)).join('<i>→</i>')}</div>`, miss = lack(b); if (miss) return h + miss;
+  if (!outs.length) return h + '<p class="warn">做好的沒有路運走。拖一條路到' + (RAW.includes(A.outOf(b)) && b.k === 'drill' ? '工廠或' : '') + (A.main ? '運輸站' : '指揮部') + '。</p>';
+  if (A.ins(b).some(l => l.off)) return h + '<p class="warn">有一條進來的路暫停了。點那條路，按「繼續運送」。</p>';
+  const dry = need.find(i => !RAW.includes(i) && !((s.stock[i] || 0) + (b.inb[i] || 0))); if (dry) return h + `<p class="warn">倉庫沒有${ITEMS[dry].name}了，要多做一點或請隊友寄。</p>`;
+  if (even) return h + `<p class="tipc">剛剛好，每分鐘 ${v} 份。${A.upgradeCost(b) ? '想更快就整條線一起升級。' : ''}</p>`;
+  const x = seg.find(x => Math.round(x.v) === v); let fix;
+  if (x.me) fix = A.upgradeCost(b) ? `路還有空，升級這座${KINDS[b.k].name}就能做更多。` : `這座已經最高級。想要更多，再開一條新的生產線。`;
+  else { const io = KINDS[b.k].io, max = x.out ? io[1] : io[0] / need.length, low = x.ls.find(l => lvN(l) < b.lv + 1), f = !x.out && x.ls.map(l => A.byId.get(l.from)).find(f => !isHq(f) && (f.lv || 0) < b.lv);
+    fix = x.ls.length < max ? `${x.out ? '出去' : '進來'}的路只接了 ${x.ls.length} 條，還可以再接 1 條。` : low ? `${x.out ? '出去' : '進來'}的路是 ${lvN(low)} 級，點那條路升到 ${b.lv + 1} 級。` : f ? `前面的${KINDS[f.k].name}是 ${f.lv + 1} 級，升到 ${b.lv + 1} 級。` : '前面那一段比較慢。'; }
+  return h + `<p class="${x.me ? 'tipc' : 'warn'}">現在每分鐘 ${v} 份。${fix}</p>`;
 }
 function lack(b) { // 說清楚缺什麼、要從哪裡接過來
-  const need = Object.keys(A.need(b.k) || {}).filter(i => !A.s.lines.some(l => l.to === b.id && A.itemOf(l) === i));
-  return need.map(i => { if (i === A.supply(b)) return `<p class="warn">缺${ITEMS[i].name}！從${A.main ? '運輸站' : '指揮部'}或倉庫分站拖一條路到這裡${A.main ? '' : '，把隊友寄來的運過來'}。</p>`; const mk = Object.keys(KINDS).find(k => KINDS[k].out === i) || 'drill'; return `<p class="warn">缺${ITEMS[i].name}！從${ITEMS[i].name}的${KINDS[mk].name}拖一條補給路到這裡。</p>`; }).join('');
+  const need = Object.keys(A.need(b.k) || {}).filter(i => !A.s.lines.some(l => l.to === b.id && A.itemOf(l) === i)), hub = A.main ? '運輸站' : '指揮部';
+  return need.map(i => RAW.includes(i) ? `<p class="warn">缺${ITEMS[i].name}！從${ITEMS[i].name}採集站拖一條路到這裡。</p>` : `<p class="warn">缺${ITEMS[i].name}！從${hub}或倉庫分站拖一條路到這裡。</p>`).join('');
+}
+function roadInfo(l) { // 這條路和兩頭的機器對得上嗎
+  const f = A.byId.get(l.from), t = A.byId.get(l.to), v = A.haul(l), ends = [[f, KINDS[f.k]?.io?.[1]], [t, isHq(t) ? 0 : KINDS[t.k].io[0] / Object.keys(A.need(t.k)).length]].filter(([b, n]) => !isHq(b) && n).map(([b, n]) => ({ b, v: Math.round(A.perMin(b) / n) }));
+  const top = ends.sort((a, b) => b.v - a.v)[0]; if (!top) return ''; const h = `<div class="rate">${part(nm(f), '', isHq(f) ? '倉庫' : Math.round(A.perMin(f) / KINDS[f.k].io[1]), false)}<i>→</i>${part(`道路 ${lvN(l)} 級`, A.itemOf(l), v, top.v > v)}<i>→</i>${part(nm(t), '', isHq(t) ? '倉庫' : ends.find(e => e.b === t).v, false)}</div>`;
+  return h + (top.v > v ? `<p class="warn">${nm(top.b)}一條路要 ${top.v} 份，這條路只能運 ${v} 份。把路升級就對得上。</p>` : ends.every(e => e.v === v) ? '<p class="tipc">剛剛好，全部對得上。</p>' : '<p class="tipc">這條路夠用。要更快的話，先升級比較慢的機器。</p>');
 }
 function panel() {
   const o = sel; let h = '<button class="x" data-a="x" aria-label="關閉">×</button>';
   if (o.mate) h += `<h3>${TOWERS[o.k].name}　${o.lv + 1} 級</h3><p>這是${mate.name}的。</p>`;
-  else if (o.path) { const f = A.byId.get(o.from), t = A.byId.get(o.to), c = A.carCost(o); h += `<h3>${f.k === 'hq' ? '指揮部' : KINDS[f.k].name} → ${t.k === 'hq' ? '指揮部' : KINDS[t.k].name}</h3><p>${o.path.length} 格，一趟載 ${A.cap(o)} 份${ITEMS[A.itemOf(o)].name}<br>每分鐘最多運 ${A.haul(o)} 份</p>${!isHq(f) ? A.haul(o) < A.perMin(f) ? `<p class="warn">${KINDS[f.k].name}每分鐘做 ${A.perMin(f)} 份，這條路運不完。</p>` : `<p class="tipc">${KINDS[f.k].name}每分鐘做 ${A.perMin(f)} 份，這條路夠用。</p>` : ''}${c ? `<button class="btn" data-a="car">加拖車　${c} 金幣</button>` : '<p>拖車已加滿</p>'}`; }
+  else if (o.path) { const c = A.carCost(o); h += `<h3>${nm(A.byId.get(o.from))} → ${nm(A.byId.get(o.to))}</h3><p>${lvN(o)} 級道路，每分鐘運 ${A.haul(o)} 份${ITEMS[A.itemOf(o)].name}</p>${o.off ? '<p class="warn">暫停中，貨留在倉庫。</p>' : roadInfo(o)}${c ? `<button class="btn" data-a="car">升到 ${lvN(o) + 1} 級　${c} 金幣</button>` : '<p>已升到最高級</p>'}${isHq(A.byId.get(o.from)) ? `<button class="btn sub" data-a="off">${o.off ? '繼續運送' : '暫停運送，貨留在倉庫'}</button>` : ''}`; }
   else if (o.k === 'hq') h += `<h3>${A.main ? '運輸站' : '指揮部'}</h3><p>什麼貨都收，送到就有金幣，也會存進倉庫。</p><p><b>倉庫</b></p><div class="stock">${Object.entries(s.stock).map(([i, n]) => `<span>${ic(i)}${n}</span>`).join('')}</div>`;
   else if (TOWERS[o.k]) { const d = TOWERS[o.k], c = d.range && A.upgradeCost(o); h += `<h3>${d.name}${d.range ? `　${o.lv + 1} 級` : ''}</h3><p>${d.desc}<br>戰力 ${powerOf([o], s.tech)}</p>${c ? `<button class="btn" data-a="up">升級，戰力 +${d.power / 2}　${c} 金幣</button>` : d.range ? '<p>已升到最高級</p>' : ''}`; }
   else if (DECOS[o.k]) h += `<h3>${DECOS[o.k].name}</h3>`;
-  else if (o.k === 'depot') h += `<h3>倉庫分站</h3><p>和指揮部共用倉庫。工廠做好的貨可以送來這裡，也能從這裡把${ITEMS[ROLES[s.role].Q].name}送去工廠。</p>`;
+  else if (o.k === 'depot') h += `<h3>倉庫分站</h3><p>和指揮部共用倉庫。工廠做好的貨可以送來這裡，也能從這裡把${ITEMS[ROLES[s.role].P].name}和${ITEMS[ROLES[s.role].Q].name}送去工廠。接幾條路都可以。</p>`;
   else if (o.k === 'lab') h += `<h3>研究所</h3><p>${s.lab ? `正在研發：${TECHS[s.lab.id].name(s.role)}，還要 ${Math.ceil(s.lab.left)} 秒` : '現在沒有研發'}</p><button class="btn" data-a="lab">打開研發</button>`;
-  else { const d = KINDS[o.k], c = A.upgradeCost(o), out = A.outOf(o); h += `<h3>${d.name}　${o.lv + 1} 級</h3><p>${o.k === 'drill' ? '採收' + ITEMS[out].name : d.desc}<br>每分鐘${o.k === 'drill' ? '採' : '做'} ${A.perMin(o)} 份</p><div class="stock">${Object.keys(A.need(o.k) || {}).map(i => `<span>${ic(i)}${o.inb[i] || 0}/${BUF}</span>`).join('')}${d.in ? '→' : ''}<span>${ic(out)}${o.out}/${BUF}</span></div>${lack(o) || why(o)}${c ? `<button class="btn" data-a="up">升級加快　${c} 金幣</button>` : '<p>已升到最高級</p>'}`; }
+  else { const d = KINDS[o.k], c = A.upgradeCost(o), out = A.outOf(o), [a, b] = d.io, n = Object.keys(A.need(o.k) || {}).length; h += `<h3>${d.name}　${o.lv + 1} 級</h3><p>${o.k === 'drill' ? '採收' + ITEMS[out].name : d.desc}。${a ? `進 ${n > 1 ? '2 條，各運一種' : a + ' 條'}，` : ''}出 ${b} 條。</p>${why(o)}<div class="stock">${Object.keys(A.need(o.k) || {}).map(i => `<span>${ic(i)}${o.inb[i] || 0}</span>`).join('')}${d.in ? '→' : ''}<span>${ic(out)}${o.out}</span></div>${c ? `<button class="btn" data-a="up">升到 ${o.lv + 2} 級　${c} 金幣</button>` : '<p>已升到最高級</p>'}`; }
   if (TOWERS[o.k] && !o.mate) h += '<button class="btn sub" data-a="stow">收回庫存，可免費重擺</button>';
   else if (o.k !== 'hq' && !o.mate) h += `<button class="btn sub" data-a="del">拆除，退 ${A.refund(o)} 金幣${TOWERS[o.k] ? '和資源' : ''}</button>`;
   if (h !== panelHtml) { panelHtml = h; $('#panel').innerHTML = h; }
@@ -375,7 +398,8 @@ function panel() {
 $('#panel').addEventListener('click', e => {
   const a = e.target.closest('[data-a]')?.dataset.a, o = sel; if (!a || modalOpen) return; sfx.tap(); if (a === 'x') return select(null); if (a === 'stow') { A.stow(o); select(null); sfx.put(); fortChanged(); bar(); return ui(); } if (a === 'lab') { select(null); return lab(); }
   const buy = (cost, name, fn) => { if (s.coins < cost) return toast(`還差 ${cost - s.coins} 枚金幣`); ask(name, `要花 ${cost} 枚金幣，你現在有 ${s.coins} 枚。`, '確定', () => { if (fn()) { sfx.win(); view.sync(A); save(); } select(o); ui(); }); };
-  if (a === 'car') buy(A.carCost(o), '加一台拖車', () => A.addCar(o)); if (a === 'up') buy(A.upgradeCost(o), '升級' + DEF(o.k).name, () => { const k = A.upgrade(o); if (k && front()) fortChanged(); return k; });
+  if (a === 'car') buy(A.carCost(o), '升級道路', () => A.addCar(o)); if (a === 'up') buy(A.upgradeCost(o), '升級' + DEF(o.k).name, () => { const k = A.upgrade(o); if (k && front()) fortChanged(); return k; });
+  if (a === 'off') { o.off = !o.off; toast(o.off ? '暫停了，貨會留在倉庫' : '繼續運送'); save(); return ui(); }
   if (a === 'del') { const go = () => { A.remove(o); select(null); view.sync(A); sfx.put(); reroute(); save(); ui(); }; if (o.path || PROPS[o.k]) go(); else ask('拆掉這座' + KINDS[o.k].name + '？', '連著它的補給路也會一起拆，金幣全部退還。', '拆掉', go); }
 });
 
@@ -409,7 +433,7 @@ cv.addEventListener('pointermove', e => {
     if (down && !drag && down.id === e.pointerId && view.z > 1) { if (down.pan || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) { if (!down.pan) { down.pan = true; view.panBy(e.clientX - down.x, e.clientY - down.y); } else view.panBy(dx, dy); placeOk(); } return; } }
   if (!down || e.pointerId !== down.id || !drag) return; const c = view.pick(e.clientX, e.clientY); if (!c || same(c, drag.last)) return; drag.last = c;
   const d = drag, at = A.cell.get(key(...c)); if (at === d.from) { d.path = []; d.done = null; view.path(null); return; }
-  if (!d.moved) { d.moved = true; select(null); if (front() || (isHq(d.from) && !A.s.b.some(b => A.supply(b)))) { drag = null; sfx.no(); return toast(front() ? '前線不用鋪路' : '要從機器拖到指揮部'); } }
+  if (!d.moved) { d.moved = true; select(null); if (front() || (isHq(d.from) && !A.s.b.some(b => A.takes(b)))) { drag = null; sfx.no(); return toast(front() ? '前線不用鋪路' : '要從機器拖到指揮部'); } }
   const i = d.path.findIndex(p => same(p, c)); if (i >= 0) { d.path.length = i + 1; d.done = null; } else { const r = A.extend(d.from, d.path, c[0], c[1]); if (r) { if (r.path.length > d.path.length || r.done) sfx.tap(); d.path = r.path; d.done = r.done; d.z = r.z; } }
   d.err = d.done ? A.lineError(d.from, d.done) : ''; view.path(d.path, !!d.err || d.path.length * A.railCost() > s.coins); findHint();
 });
@@ -418,6 +442,9 @@ const up = e => {
   if (tool) { const u = view.pick(e.clientX, e.clientY); if (u) setGhost(...u); return; }
   if (d?.moved) {
     if (!d.done) { if (d.path.length) { sfx.no(); toast(isHq(d.from) && sim.unlocked('depot') ? '接不過去的話，在工廠旁邊蓋「倉庫分站」' : '要一路拖到另一座機器或指揮部'); } return ui(); }
+    const old = d.done !== d.from && !isHq(d.from) && KINDS[d.from.k].io?.[1] === 1 && A.outs(d.from).length === 1 && A.outs(d.from)[0];
+    if (old && d.err && old.to !== d.done.id) { A.s.lines = A.s.lines.filter(l => l !== old); const e = A.lineError(d.from, d.done); A.s.lines = [...A.s.lines, old]; // 只差在出去的路滿了：問要不要改接
+      if (!e && s.coins + old.paid < d.path.length * A.railCost()) { sfx.no(); toast('金幣不夠改接'); return ui(); } if (!e) return ask('改接到這裡？', `${KINDS[d.from.k].name}只能接 1 條出去的路。原本接到${nm(A.byId.get(old.to))}的路會拆掉，退 ${old.paid} 金幣。新的路要 ${d.path.length * A.railCost()} 金幣。`, '改接', () => { A.remove(old); if (A.addLine(d.from, d.done, d.path, d.z)) { rec().lines++; sfx.rail(); } view.sync(A); save(); ui(); }); }
     if (d.err) { sfx.no(); toast(d.err); return ui(); }
     const cost = d.path.length * A.railCost(); if (cost > s.coins) { sfx.no(); toast(`這條路要 ${cost} 金幣，還差 ${cost - s.coins}`); return ui(); }
     if (A.addLine(d.from, d.done, d.path, d.z)) { rec().lines++; sfx.rail(); view.sync(A); save(); } return ui();
@@ -459,7 +486,7 @@ function layout() {
   const o = $('#order'), top = t ? 0 : $('#top').offsetTop + $('#top').offsetHeight;
   view.resize(t ? { l: 20, r: 20, t: innerHeight * .2, b: 130 } : n ? { l: 8, r: 8, t: top + 215, b: 130 } : { l: o.hidden ? (sh ? 225 : 256) : o.offsetLeft + o.offsetWidth + 12, r: Math.max(14, parseFloat(getComputedStyle($('#top')).right) || 0), t: top + 4, b: sh ? 84 : 118 });
 }
-addEventListener('resize', layout); new ResizeObserver(layout).observe($('#cv')); // 手機轉向、網址列收合時畫面才不會變形
+addEventListener('resize', layout); { const o = new ResizeObserver(layout); o.observe($('#cv')); o.observe($('#top')); } // 手機轉向、網址列收合時畫面才不會變形
 
 // ── 主迴圈 ──
 let snapT = 0, last = performance.now(), uiT = 0, acc = 0;

@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { sizeOf, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=11';
-import { ICON } from './icons.js?v=11';
+import { sizeOf, ITEMS, KINDS, TOWERS, key } from './sim.js?v=12';
+import { ICON } from './icons.js?v=12';
 let W = 14, H = 10; // 目前這張地圖的大小，換地圖時會變
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
@@ -44,6 +44,7 @@ function crop(kit, raw, small) {
 const roofGeo = (w, h, d) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(0, h); s.lineTo(w / 2, 0); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return g; };
 const PAD = 0x9a988c, OLIVE = 0x6f7d4a, SAND = 0xd9c08a;
 function building(k, raw) {
+  k = k.replace('2', ''); // 大煉鋼廠、大煉油廠用同一個模型放大
   const o = new THREE.Group(), K = new Kit(); let spin = null, axis = 'z';
   K.add(G.box(.94, .08, .94), PAD, 0, .04, 0);
   if (k === 'drill') {
@@ -172,7 +173,7 @@ export class View {
       if (t === 'p') { K.add(G.box(1, .3, 1), odd ? 0xc08a52 : 0xb9824b, X, -.19, Z); continue; }
       if (front && t === 't') { K.add(G.box(1, .36, 1), odd ? 0x86b95a : 0x7eb153, X, -.18, Z); const c = new Kit(); crop(c, 'wood'); const m = c.mesh(); m.position.set(X, 0, Z); this.land.add(m); continue; }
       const TH = { front: [0x93c763, 0x8abf5b], farm: [0xa5cf62, 0x9cc659], mine: [0xb5a58c, 0xab9b82], forest: [0x86b063, 0x7da75b], port: [0xdcc88c, 0xd3be80] }[sim.land] || [0xb3bd72, 0xaab56a];
-      const soil = t === 'w' || t === 'g' ? (odd ? 0xa98a6a : 0xa08160) : t === 'b' ? (odd ? 0x9c9468 : 0x948c60) : t === 'c' ? (odd ? 0x8d8aa3 : 0x85829a) : t === 't' ? (odd ? 0x74985a : 0x6d9154) : TH[odd];
+      const soil = t === 'w' || t === 'g' ? (odd ? 0xa98a6a : 0xa08160) : t === 'b' || t === 'q' ? (odd ? 0x9c9468 : 0x948c60) : t === 'c' ? (odd ? 0x8d8aa3 : 0x85829a) : t === 't' ? (odd ? 0x74985a : 0x6d9154) : TH[odd];
       K.add(G.box(1, .36, 1), soil, X, -.18, Z);
       if (t === '#') K.add(G.ball(.34, 0), C.stone, X - .1, .16, Z, [.4, .3, 0]).add(G.ball(.24, 0), 0xa7adc6, X + .22, .1, Z + .16, [0, .8, .3]).add(G.ball(.16, 0), 0x767c98, X + .05, .06, Z + .34);
       else if (t === '.' && rnd() < .35) { const a = rnd(.35, -.35), b = rnd(.35, -.35); for (let i = 0; i < 3; i++) K.add(G.cone(.03, .13, 3), 0x8a9a4a, X + a + i * .05, .05, Z + b, [0, 0, (i - 1) * -.35]); }
@@ -268,17 +269,15 @@ export class View {
     s.lines.forEach(l => {
       const n = l.path.length, c = LINE_COLORS[l.id % 8];
       for (let p = .5, q = 0; p < n + .49; p += .125, q++) { const [x, y, a] = this.at(l, p + .0625); K.add(G.box(.56, .035, .19), 0x5d5a63, wx(x), .02, wz(y), [0, a, 0]); if (q % 4 < 2) K.add(G.box(.035, .012, .125), 0xf3e2a8, wx(x), .043, wz(y), [0, a, 0]); }
+      if (l.cars) for (let p = .5; p < n + .49; p += .125) { const [x, y, a] = this.at(l, p + .0625), e = l.cars > 1 ? 0xffc94d : 0xf4f1e6; for (const u of [-.25, .25]) K.add(G.box(.05, .016, .19), e, wx(x) + Math.cos(a) * u, .043, wz(y) - Math.sin(a) * u, [0, a, 0]); } // 2 級白邊、3 級金邊
       for (const p of [.6, n + .4]) { const [x, y, a] = this.at(l, p); K.add(G.box(.56, .02, .09), c, wx(x), .043, wz(y), [0, a, 0]); }
     });
     if (this.railM) { this.scene.remove(this.railM); this.railM.geometry.dispose(); } this.railM = K.mesh(); this.railM.castShadow = false; if (K.pos.length) this.scene.add(this.railM);
     const live = new Set();
     for (const l of s.lines) {
-      live.add(l.id); let t = this.trains.get(l.id); const nw = 1 + (l.cars || 0);
-      if (t && t.w.length === nw) { t.l = l; continue; } if (t) this.scene.remove(t.g);
-      const g = new THREE.Group(), c = LINE_COLORS[l.id % 8], e = engine(c), w = []; g.add(e);
-      const item = sim.itemOf(l);
-      for (let i = 0; i < nw; i++) { const m = wagon(c), b = new Kit(); b.add(G.box(.2, .15, .13), ITEMS[item].color, 0, .22, .075).add(G.box(.2, .15, .13), ITEMS[item].color, 0, .22, -.075); m.userData.cargo = b.mesh(); m.add(m.userData.cargo); g.add(m); w.push(m); }
-      this.scene.add(g); this.trains.set(l.id, { g, e, w, l });
+      live.add(l.id); if (this.trains.has(l.id)) { this.trains.get(l.id).l = l; continue; }
+      const c = LINE_COLORS[l.id % 8], g = new THREE.Group(), box = new Kit(); box.add(G.box(.2, .15, .13), ITEMS[sim.itemOf(l)].color, 0, .22, 0); this.scene.add(g);
+      this.trains.set(l.id, { g, l, e: engine(c), w: wagon(c), box: box.mesh(), pool: [] });
     }
     for (const [id, t] of this.trains) if (!live.has(id)) { this.scene.remove(t.g); this.trains.delete(id); }
     for (const k of ['cat', 'peng', 'fox']) if (!sim.s.front && sim.has(k) && !this.pets.some(p => p.k === k)) { const m = pet(k); m.scale.setScalar(1.25); m.position.set(wx(10), 0, wz(8)); this.scene.add(m); this.pets.push({ k, m, x: 10, y: 8, tx: 10, ty: 8, w: 1 }); }
@@ -335,18 +334,22 @@ export class View {
       if (u.head) { u.kick = Math.max(0, (u.kick || 0) - dt); u.head.position.y = .32 - u.kick * .4; }
       const bg = u.big || 1; m.scale.set(bg * sc * (1 + (TOWERS[b.k] ? (b.lv || 0) * .1 : 0)), bg * sc * (b.busy ? 1 + Math.sin(T * 7 + b.id) * .018 : 1), bg * sc);
       if (u.spin && (b.busy || b.k === 'hq')) u.spin.rotation[u.axis] += dt * (b.k === 'hq' ? .8 : 2.4 + (b.lv || 0) * 1.4);
-      if (b.busy && (b.k === 'smelt' || b.k === 'refine' || b.k === 'mess') && Math.random() < dt * 1.6) this.puff(m.position.x + (b.k === 'smelt' ? .22 : .2), b.k === 'smelt' ? 1.1 : .9, m.position.z - (b.k === 'smelt' ? .2 : .2), b.k === 'smelt' ? 0xb9b4bd : 0xe6e2d4, .08);
+      if (b.busy && (b.k.startsWith('smelt') || b.k.startsWith('refine') || b.k === 'mess') && Math.random() < dt * 1.6) this.puff(m.position.x + (b.k === 'smelt' ? .22 : .2), b.k === 'smelt' ? 1.1 : .9, m.position.z - (b.k === 'smelt' ? .2 : .2), b.k === 'smelt' ? 0xb9b4bd : 0xe6e2d4, .08);
       if (u.bub) { // 泡泡：缺料顯示缺什麼；塞滿顯示自己的產品
-        let need = null; const nd = sim.need(b.k); if (nd && !b.busy && b.out < BUF) for (const i in nd) if ((b.inb[i] || 0) < nd[i]) need = need || i;
-        u.wait = need || b.out >= BUF ? (u.wait || 0) + dt : 0; const item = need || sim.outOf(b);
+        let need = null; const nd = sim.need(b.k); if (nd && !b.busy && b.out < sim.buf(b)) for (const i in nd) if ((b.inb[i] || 0) < nd[i]) need = need || i;
+        u.wait = need || b.out >= sim.buf(b) ? (u.wait || 0) + dt : 0; const item = need || sim.outOf(b);
         u.bub.visible = u.wait > 2.5; if (u.bub.visible) { if (u.bub.material.map !== this.tex[item]) { u.bub.material.map = this.tex[item]; u.bub.material.needsUpdate = true; } u.bub.material.opacity = need ? .55 + .45 * Math.sin(T * 5) ** 2 : 1; u.bub.position.y = 1.35 + Math.sin(T * 3) * .05; }
       }
     }
     const v = sim.speed();
-    for (const t of this.trains.values()) {
-      const l = t.l, len = l.path.length + 1, p = .6 + l.pos / len * (len - 1.2), put = (m, q) => { const [x, y, a] = this.at(l, Math.max(0, q)); m.position.set(wx(x), .035, wz(y)); m.rotation.y = a; };
-      put(t.e, p); t.w.forEach((m, i) => { put(m, p - .44 * (i + 1)); m.visible = p - .44 * (i + 1) > .3; const c = m.userData.cargo; c.visible = l.load > i * 2; }); t.e.visible = true;
-      if (l.wait <= 0 && l.pos > 0 && Math.random() < dt * v * .5) this.puff(t.e.position.x, .15, t.e.position.z, 0xd9c9a0, .05, .2);
+    for (const t of this.trains.values()) { // 一條路同時有好幾台車，都往同一個方向開
+      const l = t.l, len = l.path.length + 1, run = l.run || [];
+      while (t.pool.length < run.length) { const g = new THREE.Group(), e = t.e.clone(), w = [0, 1].map(() => { const m = t.w.clone(); m.userData.c = [.075, -.075].map(z => { const b = t.box.clone(); b.position.z = z; m.add(b); return b; }); g.add(m); return m; }); g.add(e); t.g.add(g); t.pool.push({ g, e, w }); }
+      t.pool.forEach((q, j) => {
+        const c = run[j]; q.g.visible = !!c; if (!c) return; const p = .6 + Math.min(1, c.p / len) * (len - 1.2), put = (m, u) => { const [x, y, a] = this.at(l, Math.max(0, u)); m.position.set(wx(x), .035, wz(y)); m.rotation.y = a; };
+        put(q.e, p); q.w.forEach((m, i) => { put(m, p - .44 * (i + 1)); m.visible = c.n > i * 2 && p - .44 * (i + 1) > .3; m.userData.c.forEach((b, k) => { b.visible = c.n > i * 2 + k; }); });
+        if (Math.random() < dt * v * .4) this.puff(q.e.position.x, .15, q.e.position.z, 0xd9c9a0, .05, .2);
+      });
     }
     for (const p of this.pets) {
       const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
