@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { W, H, ITEMS, KINDS, TOWERS, terrain, rawAt, key, BUF } from './sim.js?v=4';
-import { ICON } from './icons.js?v=4';
+import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=5';
+import { ICON } from './icons.js?v=5';
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl: (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n),
@@ -57,6 +57,10 @@ function building(k, raw) {
     K.add(G.box(.28, .28, .03), C.dark, -.16, .22, .21); for (let i = 0; i < 4; i++) K.add(G.box(.05, .28, .032), C.gold, -.25 + i * .07, .22, .212, [0, 0, .5], [.5, .8, 1]);
     for (const x of [.16, .28, .4]) K.add(G.cyl(.045, .045, .2, 8), C.gold, x - .02, .18, .34).add(G.cone(.045, .12, 8), 0xb5543c, x - .02, .34, .34);
     K.add(G.cyl(.05, .06, .3, 6), C.stone, .3, .7, -.28);
+  } else if (k === 'chem') {
+    K.add(G.box(.8, .3, .6), OLIVE, 0, .23, -.1).add(G.box(.84, .05, .64), 0x4d5933, 0, .4, -.1);
+    for (const [x, h] of [[-.22, .5], [.18, .36]]) K.add(G.cyl(.15, .15, h, 10), 0xe6e2d4, x, .42 + h / 2, -.14).add(G.ball(.15), 0xe6e2d4, x, .42 + h, -.14, [0, 0, 0], [1, .5, 1]).add(G.cyl(.155, .155, .07, 10), 0xff7a2a, x, .42 + h * .7, -.14);
+    K.add(G.cyl(.03, .03, .3, 6), C.gold, 0, .66, -.14, [0, 0, 1.571]); for (const x of [-.26, 0, .26]) K.add(G.cyl(.08, .08, .22, 9), C.dark, x, .19, .32).add(G.cyl(.083, .083, .07, 9), 0xff7a2a, x, .2, .32);
   } else if (k === 'saw') {
     K.add(G.box(.6, .36, .5), 0xb98650, -.06, .26, -.12).add(roofGeo(.76, .28, .62), 0x59663a, -.06, .44, -.12);
     for (const [x, y] of [[-.3, .14], [-.12, .14], [-.21, .28]]) K.add(G.cyl(.075, .075, .24, 7), C.brown, x, y, .33, [1.571, 0, 0]).add(G.cyl(.055, .055, .01, 7), 0xf0cc99, x, y, .456, [1.571, 0, 0]);
@@ -84,7 +88,7 @@ function decoration(k) {
     const b = new Kit();
     if (k === 'gun') { b.add(G.cyl(.16, .2, .2, 8), OLIVE, 0, 0, 0).add(G.box(.26, .2, .3), 0x59663a, 0, .16, -.03); for (const x of [-.07, .07]) b.add(G.cyl(.03, .03, .46, 6), C.dark, x, .18, .3, [1.571, 0, 0]); b.add(G.box(.12, .12, .14), C.gold, .19, .14, -.02); }
     else if (k === 'fire') b.add(G.cyl(.15, .19, .22, 8), C.dark, 0, 0, 0).add(G.cyl(.09, .09, .34, 8), C.red, -.1, .2, -.1).add(G.cyl(.09, .09, .34, 8), C.red, .1, .2, -.1).add(G.cyl(.04, .07, .36, 8), C.stone, 0, .16, .2, [1.571, 0, 0]).add(G.cyl(.075, .05, .08, 8), C.gold, 0, .16, .4, [1.571, 0, 0]);
-    else b.add(G.cyl(.2, .22, .14, 10), OLIVE, 0, 0, 0).add(G.cyl(.11, .15, .56, 10), 0x4d5933, 0, .22, .1, [.65, 0, 0]).add(G.cyl(.13, .13, .07, 10), C.dark, 0, .43, .25, [.65, 0, 0]);
+    else b.add(G.cyl(.2, .22, .14, 10), k === 'burn' ? C.dark : OLIVE, 0, 0, 0).add(G.cyl(.11, .15, .56, 10), k === 'burn' ? 0xc04a30 : 0x4d5933, 0, .22, .1, [.65, 0, 0]).add(G.cyl(.13, .13, .07, 10), C.dark, 0, .43, .25, [.65, 0, 0]);
     h = b.mesh(); h.position.y = .32; o.userData.head = h; o.add(h);
   }
   o.add(K.mesh()); return o;
@@ -128,10 +132,11 @@ export class View {
     Object.assign(this.sun.shadow.camera, { left: -10, right: 10, top: 9, bottom: -9, near: 1, far: 36 });
     this.scene.add(this.hemi, this.sun); this.objs = new Map(); this.trains = new Map(); this.crops = new Map(); this.puffs = []; this.pets = []; this.time = 0;
     this.tex = {}; for (const i in ITEMS) { const im = new Image(), t = this.tex[i] = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; im.onload = () => { t.needsUpdate = true; }; im.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(ICON[i]); }
-    this.island(); this.overlay();
+    this.sky(); this.overlay();
   }
-  island() {
-    seed = 7; const K = new Kit(), rock = new Kit();
+  load(sim) { // 換地圖：基地或前線
+    this.clear(); if (this.land) { this.scene.remove(this.land); this.land.traverse(o => o.geometry?.dispose()); } this.land = new THREE.Group(); this.scene.add(this.land); this.crops.clear();
+    const terrain = (x, y) => sim.terrain(x, y), front = sim.s.front; seed = 7; const K = new Kit(), rock = new Kit();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const t = terrain(x, y), X = wx(x), Z = wz(y), odd = (x + y) % 2;
       if (t === '~') { K.add(G.box(1, .3, 1), odd ? 0x4fb3d9 : 0x59bde0, X, -.33, Z); continue; }
@@ -139,15 +144,18 @@ export class View {
       K.add(G.box(1, .36, 1), soil, X, -.18, Z);
       if (t === '#') K.add(G.ball(.34, 0), C.stone, X - .1, .16, Z, [.4, .3, 0]).add(G.ball(.24, 0), 0xa7adc6, X + .22, .1, Z + .16, [0, .8, .3]).add(G.ball(.16, 0), 0x767c98, X + .05, .06, Z + .34);
       else if (t === '.' && rnd() < .35) { const a = rnd(.35, -.35), b = rnd(.35, -.35); for (let i = 0; i < 3; i++) K.add(G.cone(.03, .13, 3), 0x8a9a4a, X + a + i * .05, .05, Z + b, [0, 0, (i - 1) * -.35]); }
-      const raw = rawAt(x, y);
-      if (raw) { const c = new Kit(); crop(c, raw); const m = c.mesh(); m.position.set(X, 0, Z); this.scene.add(m); this.crops.set(key(x, y), m); }
+      const raw = sim.raw(x, y);
+      if (raw) { const c = new Kit(); crop(c, raw); const m = c.mesh(); m.position.set(X, 0, Z); this.land.add(m); this.crops.set(key(x, y), m); }
     }
-    for (const [x, z] of [[6, 3.5], [6.3, 4.3], [5.4, 4.1]]) K.add(G.cyl(.16, .16, .02, 8), 0x67ad60, wx(x), -.17, wz(z));
+    if (front) { for (let x = 0; x < W; x++) if (x < 3 || x > 7) K.add(G.box(.5, .02, .07), 0xfff1d6, wx(x), .012, 0); for (const y of [1, 3, 6, 8]) K.add(G.box(.08, .9, .08), C.brown, wx(0) - .42, .45, wz(y) - .42).add(G.box(.08, .9, .08), C.brown, wx(0) - .42, .45, wz(y) + .42).add(G.box(.1, .12, .95), C.red, wx(0) - .42, .9, wz(y)); }
+    else for (const [x, z] of [[6, 3.5], [6.3, 4.3], [5.4, 4.1]]) K.add(G.cyl(.16, .16, .02, 8), 0x67ad60, wx(x), -.17, wz(z));
     K.add(G.box(W + .24, .1, H + .24), 0x96a35a, 0, -.4, 0); K.add(G.box(W + .1, .5, H + .1), 0xa9714a, 0, -.7, 0);
     rock.add(G.box(W - .3, .5, H - .4), 0x8f5d42, 0, -1.15, 0);
     for (let i = 0; i < 46; i++) { const x = rnd(W / 2 - .7, -W / 2 + .7), z = rnd(H / 2 - .5, -H / 2 + .5), e = 1 - Math.max(Math.abs(x) / (W / 2), Math.abs(z) / (H / 2)), h = 1.2 + e * 5 + rnd(1); rock.add(G.cone(1.1 + rnd(.8), h, 6), [0x7c5046, 0x6b4650, 0x8a5a48][i % 3], x, -1.2 - h / 2, z, [Math.PI, rnd(3), 0]); }
     for (let i = 0; i < 12; i++) rock.add(G.cone(.8, 1.3 + rnd(1), 6), i % 2 ? 0x8a5a48 : 0x7c5046, -W / 2 + .8 + i * 1.13, -1.8, H / 2 - .55, [Math.PI, i, 0]);
-    this.scene.add(K.mesh(), rock.mesh(MAT, false));
+    this.land.add(K.mesh(), rock.mesh(MAT, false));
+  }
+  sky() {
     this.clouds = []; const cm = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: .82 });
     for (let i = 0; i < 7; i++) { const c = new Kit(); for (let j = 0; j < 5; j++) c.add(G.ball(.7 + rnd(.6)), 0xffe6e0, (j - 2) * .95, rnd(.3), rnd(.5), [0, 0, 0], [1.2, .6, 1]); const m = c.mesh(cm, false); m.receiveShadow = false; m.position.set(-14 + i * 4.8, -4.4 - rnd(2), [-9, 7.5][i % 2] + rnd(1.5)); m.userData.v = .08 + rnd(.12); this.clouds.push(m); this.scene.add(m); }
   }
@@ -166,9 +174,9 @@ export class View {
   select(p) { this.ring.visible = !!p; if (p) { this.ring.position.set(wx(p.x), .12, wz(p.y)); this.ring.scale.setScalar(p.s || 1); } }
   point(p) { this.mark.visible = !!p; if (p) this.mark.position.set(wx(p.x), p.h || 1, wz(p.y)); }
   guide(cells) { this.guideC = cells; this.hand.visible = !!cells; }
-  ghost(k, x, y, ok) {
+  ghost(k, x, y, ok, raw) {
     if (this.gh) { this.scene.remove(this.gh); this.gh = null; } if (!k) return;
-    this.gh = KINDS[k] ? building(k, rawAt(x, y)) : decoration(k); this.gh.position.set(wx(x), 0, wz(y)); this.scene.add(this.gh); this.ghCrop = key(x, y);
+    this.gh = KINDS[k] ? building(k, raw) : decoration(k); this.gh.position.set(wx(x), 0, wz(y)); this.scene.add(this.gh); this.ghCrop = key(x, y);
     this.select({ x, y }); if (!ok) this.ring.material.color.set(0xff5a4d); else this.ring.material.color.set(0xffd45e);
   }
   // 版面：把整座島塞進 UI 之間的空位
@@ -202,7 +210,7 @@ export class View {
     const s = sim.s, keep = new Set();
     for (const o of [...s.b, ...s.decos]) {
       keep.add(o.id); if (this.objs.has(o.id)) continue;
-      const m = o.k in KINDS || o.k === 'hq' ? building(o.k, rawAt(o.x, o.y)) : decoration(o.k), st = o.k === 'hq' ? .5 : 0;
+      const m = o.k in KINDS || o.k === 'hq' ? building(o.k, sim.raw(o.x, o.y)) : decoration(o.k), st = o.k === 'hq' ? .5 : 0;
       m.position.set(wx(o.x) + st, 0, wz(o.y) + st); m.userData.born = this.fresh ? this.time : -9; m.userData.o = o;
       if (o.k in KINDS) { const sp = m.userData.bub = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.setScalar(.52); sp.position.set(.3, 1.35, 0); sp.visible = false; sp.renderOrder = 5; m.add(sp); }
       this.scene.add(m); this.objs.set(o.id, m);
@@ -221,12 +229,12 @@ export class View {
       live.add(l.id); let t = this.trains.get(l.id); const nw = 1 + (l.cars || 0);
       if (t && t.w.length === nw) { t.l = l; continue; } if (t) this.scene.remove(t.g);
       const g = new THREE.Group(), c = LINE_COLORS[l.id % 8], e = engine(c), w = []; g.add(e);
-      const item = sim.outOf(sim.byId.get(l.from));
+      const item = sim.itemOf(l);
       for (let i = 0; i < nw; i++) { const m = wagon(c), b = new Kit(); b.add(G.box(.2, .15, .13), ITEMS[item].color, 0, .22, .075).add(G.box(.2, .15, .13), ITEMS[item].color, 0, .22, -.075); m.userData.cargo = b.mesh(); m.add(m.userData.cargo); g.add(m); w.push(m); }
       this.scene.add(g); this.trains.set(l.id, { g, e, w, l });
     }
     for (const [id, t] of this.trains) if (!live.has(id)) { this.scene.remove(t.g); this.trains.delete(id); }
-    for (const k of ['cat', 'peng', 'fox']) if (sim.has(k) && !this.pets.some(p => p.k === k)) { const m = pet(k); m.scale.setScalar(1.25); m.position.set(wx(10), 0, wz(8)); this.scene.add(m); this.pets.push({ k, m, x: 10, y: 8, tx: 10, ty: 8, w: 1 }); }
+    for (const k of ['cat', 'peng', 'fox']) if (!sim.s.front && sim.has(k) && !this.pets.some(p => p.k === k)) { const m = pet(k); m.scale.setScalar(1.25); m.position.set(wx(10), 0, wz(8)); this.scene.add(m); this.pets.push({ k, m, x: 10, y: 8, tx: 10, ty: 8, w: 1 }); }
     this.pets = this.pets.filter(p => sim.has(p.k) || (this.scene.remove(p.m), false));
     this.fresh = true;
   }
@@ -255,7 +263,7 @@ export class View {
     const bx = m.position.x + Math.sin(a) * .5, bz = m.position.z + Math.cos(a) * .5;
     if (e.d.k === 'gun') { const t = this.tracer(); t.position.set((bx + X) / 2, .48, (bz + Z) / 2); t.scale.set(1, 1, Math.hypot(X - bx, Z - bz)); t.rotation.y = a; t.visible = true; t.userData.t = .06; }
     else if (e.d.k === 'fire') for (let i = 1; i < 4; i++) this.puff(m.position.x + Math.sin(a) * i * .42, .45, m.position.z + Math.cos(a) * i * .42, [0xffd45e, 0xff8a2a, 0xe0483a][i - 1], .07 + i * .05, .3);
-    else { this.puff(bx, .8, bz, 0xffffff, .16, .4); this.boom(e.x, e.y, 8); }
+    else { this.puff(bx, .8, bz, 0xffffff, .16, .4); this.boom(e.x, e.y, 8, e.d.k === 'burn' ? [0xff8a2a, 0xe0483a, 0xffd45e] : undefined); }
   }
   tracer() { this.tr ||= []; let t = this.tr.find(x => !x.visible); if (!t) { t = new THREE.Mesh(G.box(.035, .035, 1), new THREE.MeshBasicMaterial({ color: 0xfff0a0 })); this.scene.add(t); this.tr.push(t); } return t; }
   boom(x, y, n = 14, c = [0xffd45e, 0xff8a2a, 0x8a8490]) { for (let i = 0; i < n; i++) this.puff(wx(x) + (Math.random() - .5) * 1.2, .2 + Math.random() * .5, wz(y) + (Math.random() - .5) * 1.2, c[i % c.length], .16, .8); }
@@ -292,7 +300,7 @@ export class View {
     }
     for (const p of this.pets) {
       const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
-      if (d < .05) { p.w -= dt; if (p.w < 0) { const o = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [Math.round(p.x) + a, Math.round(p.y) + b]).filter(([a, b]) => a >= 0 && b >= 0 && a < W && b < H && !'~#wbt'.includes(terrain(a, b)) && !sim.cell.has(key(a, b)) && !sim.rails.has(key(a, b)) && !sim.deco.has(key(a, b))); if (o.length) [p.tx, p.ty] = o[Math.random() * o.length | 0]; p.w = Math.random() * 2.5; } }
+      if (d < .05) { p.w -= dt; if (p.w < 0) { const o = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [Math.round(p.x) + a, Math.round(p.y) + b]).filter(([a, b]) => a >= 0 && b >= 0 && a < W && b < H && !'~#wbt'.includes(sim.terrain(a, b)) && !sim.cell.has(key(a, b)) && !sim.rails.has(key(a, b)) && !sim.deco.has(key(a, b))); if (o.length) [p.tx, p.ty] = o[Math.random() * o.length | 0]; p.w = Math.random() * 2.5; } }
       else { const st = Math.min(d, dt * .8); p.x += dx / d * st; p.y += dy / d * st; p.m.rotation.y = Math.atan2(dx, dy); }
       p.m.position.set(wx(p.x), d > .05 ? Math.abs(Math.sin(T * 9)) * .05 : 0, wz(p.y)); p.m.rotation.z = d > .05 ? Math.sin(T * 9) * (p.k === 'peng' ? .16 : .05) : 0;
     }

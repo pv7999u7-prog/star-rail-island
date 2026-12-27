@@ -1,36 +1,47 @@
-// 電腦試玩：驗證 10 張訂單、三種難度都過得了，也量每張訂單要幾分鐘
-import { Sim, newState, DAYS, KINDS } from '../sim.js?v=4';
-import { Battle } from '../battle.js';
+// 電腦試玩：兩種基地一起過 4 週，檢查訂單做得到、戰力目標蓋得到、決戰難度合理
+import { Sim, newState, frontState, KINDS, TOWERS, ROLES, WEEK, dow, weekOf, powerGoal, sendGoal, powerOf, flip } from '../sim.js?v=5';
+import { Battle } from '../battle.js?v=5';
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } };
-for (let tier = 0; tier < 3; tier++) {
-  const s = newState(), g = new Sim(s), out = [];
-  const st = s.b[0]; let minCoin = 1e9;
-  const put = (k, x, y) => { let w = 0; while (s.coins < KINDS[k].cost && w++ < 9000) g.step(.1); const b = g.place(k, x, y); ok(b, `T${tier} 第${s.day}天 放不下 ${k} ${x},${y} 錢${s.coins}`); minCoin = Math.min(minCoin, s.coins); return b; };
-  const link = (a, b) => { const c = g.cells(b)[0]; let best = null; for (const q of g.cells(b)) { const r = g.extend(a, [], q[0], q[1], 40); if (r?.done && (!best || r.path.length < best.path.length)) best = r; }
-    ok(best, `接不到 ${a.k}→${b.k}`); if (!best) return; let w = 0; while (s.coins < best.path.length * 2 && w++ < 9000) g.step(.1); const l = g.addLine(a, b, best.path, best.z); ok(l, '鋪軌失敗 ' + a.k + b.k + ' 錢' + s.coins); return l; };
-  const car = l => { let w = 0; while (s.coins < g.carCost(l) && w++ < 9000) g.step(.1); g.addCar(l); };
-  const up = b => { let w = 0; while (s.coins < g.upgradeCost(b) && w++ < 9000) g.step(.1); g.upgrade(b); };
-  const run = n => { const t0 = s.t, ph = s.phase, d = s.day; while (s.phase === ph && s.t - t0 < 1500) g.step(.1); const m = (s.t - t0) / 60; ok(s.phase !== ph, `T${tier} 第${d}天 ${n} 過不了 ${JSON.stringify(g.progress())} 軌${g.railCount()}`); out.push(`${d}${n}:${m.toFixed(1)}分`); };
-  // 防守：先確認「什麼都不蓋會輸」，再蓋得起多少就蓋多少、完全不點殭屍也要能贏；另記錄只蓋一半的結果
-  const SPOTS = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 14; x++) SPOTS.push([x, y]); SPOTS.sort((a, b) => Math.abs(Math.hypot(a[0] - 9.5, a[1] - 5.5) - 1) - Math.abs(Math.hypot(b[0] - 9.5, b[1] - 5.5) - 1));
-  const fight = (n, help) => { const q = new Sim(structuredClone(s)); let c = 0; for (const [x, y] of SPOTS) { if (c >= n) break; const k = ['gun', 'fire', 'mortar'].slice(c % 3).concat(['gun', 'fire', 'mortar']).find(k => q.unlocked(k) && !q.short(k)); if (k && q.canPlace(k, x, y)) { q.place(k, x, y); c++; } }
-    const b = new Battle(q); let m = 0, w = 0; while (!b.over && m++ < 9000) { q.step(.05); b.step(.05); if (help && (w -= .05) < 0) { w = .5; const z = b.z.slice().sort((a, e) => a.d - e.d)[0]; if (z) { b.snipe(z.x, z.y); if (b.z.length > 4 || z.k === 'king') b.support('bomb', z.x, z.y) || b.support('ice', z.x, z.y); } } }
-    return { win: b.over === 'win', c, hp: b.hp, m: (b.t / 60).toFixed(1) }; };
-  const raid = () => { ok(s.phase === 'raid', '沒進防守 ' + s.phase); const min = h => { for (let n = 0; n <= 18; n++) { const r = fight(n, h); if (r.win) return r; if (r.c < n) return null; } return null; };
-    const a = min(false), h = min(true); ok(a && a.c >= 1, `T${tier} 第${s.day}天：只靠砲塔守不住`); ok(s.day === 2 || (h && h.c >= 1), `T${tier} 第${s.day}天：不蓋砲塔也守得住`);
-    out.push(`\n   第${s.day}天防守：只靠砲塔要${a?.c}座(${a?.m}分,剩${a?.hp})、有幫忙點要${h?.c}座 倉庫${JSON.stringify(s.stock)}\n  `); s.phase = 'free'; };
-  const chal = () => g.startPhase('chal', tier);
-  const f1 = put('drill', 7, 9); const l0 = link(f1, st); run('主'); chal();
-  g.remove(l0); const smelt = put('smelt', 9, 9); link(f1, smelt); const lm = link(smelt, st); run('挑');
-  g.nextDay(); const f2 = put('drill', 3, 8), pot = put('refine', 5, 8); link(f2, pot); const lp = link(pot, st); run('主'); chal(); out.push('軌' + g.railCount()); run('挑'); raid();
-  g.nextDay(); g.remove(lp); g.remove(lm); const bk = put('arms', 9, 7); link(smelt, bk); link(pot, bk); link(bk, st); run('主'); chal();
-  if (tier > 0) { const f3 = put('drill', 2, 9); link(f3, pot); } if (tier > 1) { up(f1); up(pot); up(bk); for (const l of [...s.lines]) car(l); } run('挑');
-  g.nextDay(); const f4 = put('drill', 3, 1), wd = put('saw', 5, 1); link(f4, wd); const lw = link(wd, st); if (tier) car(lw); run('主'); chal(); link(pot, st); run('挑'); raid();
-  g.nextDay(); link(smelt, st); if (tier) { const f5 = put('drill', 12, 1), m2 = put('smelt', 13, 3); link(f5, m2); link(m2, st); up(smelt); } run('主'); chal();
-  if (tier) { const f6 = put('drill', 2, 2); link(f6, wd); up(f1); up(wd); up(bk); up(pot); for (const l of [...s.lines]) if (!l.cars) car(l); } run('挑'); raid();
-  console.log('難度' + (tier + 1), out.join('  '), '| 最低金幣', minCoin, '剩', s.coins, '軌', g.railCount());
-  const r = g.offline(5); console.log('   兩晚收成', JSON.stringify(r));
-  const all = s.coins + s.b.reduce((n, b) => n + (b.paid || 0), 0) + s.decos.reduce((n, d) => n + d.paid, 0) + s.lines.reduce((n, l) => n + l.paid, 0);
-  while (s.b.length > 1) g.remove(s.b[1]); while (s.decos.length) g.remove(s.decos[0]); ok(s.coins === all, '退費不對'); ok(!s.lines.length, '補給路沒清掉');
+class Player {
+  constructor(role, tier) { this.s = newState(role); this.g = new Sim(this.s); this.R = ROLES[role]; this.tier = tier; this.log = []; this.fronts(); }
+  fronts() { this.f = new Sim(frontState(this.s)); }
+  wait(cond, max = 9000) { let n = 0; while (!cond() && n++ < max) { this.g.step(.1); if (this.s.day > 3 && (this.s.stock[this.R.Q] || 0) < 5) this.g.buy(); } return cond(); }
+  put(k, x, y) { this.wait(() => this.s.coins >= KINDS[k].cost); const b = this.g.place(k, x, y); ok(b, `${this.s.role} 第${this.s.day}天放不下 ${k} ${x},${y}`); return b; }
+  link(a, b) { const g = this.g; let best = null; for (const c of g.cells(b)) { const r = g.extend(a, [], ...c, 40); if (r?.done && (!best || r.path.length < best.path.length)) best = r; } ok(best, `接不到 ${a.k}→${b.k}`); if (!best) return; this.wait(() => this.s.coins >= best.path.length * 2); const l = g.addLine(a, b, best.path, best.z); ok(l, `鋪路失敗 ${a.k}→${b.k}`); return l; }
+  run(n) { const s = this.s, t = s.t, p = s.phase; ok(this.wait(() => s.phase !== p, 15000), `${s.role} T${this.tier} 第${s.day}天 ${n} 過不了 ${JSON.stringify(this.g.progress())}`); this.log.push(`${s.day}${n}${((s.t - t) / 60).toFixed(1)}`); }
+  day() {
+    const { s, g, R } = this, hq = s.b[0], d = s.day; if (s.phase === 'raid') return;
+    if (d === 1) { this.a = this.put('drill', 7, 9); this.l0 = this.link(this.a, hq); this.run('主'); g.remove(this.l0); this.m = this.put(R.pf, 9, 8); this.link(this.a, this.m); this.link(this.m, hq); }
+    if (d === 3) { this.w = this.put('drill', 3, 1); this.sw = this.put('saw', 5, 2); this.link(this.w, this.sw); this.link(this.sw, hq); }
+    if (d === 4) { this.x = this.put(R.xf, 9, 6); this.link(this.m, this.x); this.link(hq, this.x); this.link(this.x, hq); }
+    if (d === 5) { const e = this.put('drill', 11, 1), m2 = this.put(R.pf, 13, 3); this.link(e, m2); this.link(m2, hq); }
+    if (d > 4 && this.s.coins > 700) for (const b of s.b.slice(1)) if (s.coins > 500) g.upgrade(b); if (d > 4) for (const l of s.lines) if (s.coins > 500) g.addCar(l);
+    if (s.phase === 'main') this.run('主'); g.startPhase('chal', this.tier); this.run('挑');
+  }
+  build() { // 補到今天的戰力目標
+    const s = this.s, goal = powerGoal(s.day), t0 = s.t; let n = 0; const Y = this.R.side ? y => 9 - y : y => y;
+    const spots = [[9, 3], [10, 2], [8, 1], [10, 4], [6, 2], [5, 0], [11, 3], [7, 1], [11, 1], [12, 3], [9, 1], [5, 1], [13, 2], [10, 0], [6, 3], [4, 0], [11, 2], [12, 2], [10, 1], [8, 0], [3, 1], [12, 1], [2, 2]];
+    while (powerOf(s.fort) < goal && n++ < 60) {
+      const big = s.day >= 4 && !this.f.short(this.R.big), k = big ? this.R.big : this.R.small, at = spots.find(([x, y]) => this.f.canPlace(k, x, Y(y)));
+      const u = s.fort.find(d => TOWERS[d.k].range && d.lv < 2 && s.coins > this.f.upgradeCost(d) + 60); if (weekOf(s.day) > 1 && u) { this.f.upgrade(u); continue; }
+      if (at && !this.f.short(k)) this.f.place(k, at[0], Y(at[1])); else if (!at) { if (u) this.f.upgrade(u); else this.g.step(.1); } else for (let i = 0; i < 300; i++) this.g.step(.1); this.f.index();
+    }
+    ok(powerOf(s.fort) >= goal, `${s.role} T${this.tier} 第${s.day}天戰力 ${powerOf(s.fort)}/${goal} 金幣${s.coins} ${JSON.stringify(s.stock)}`); this.log.push(`戰${powerOf(s.fort)}/${goal}(等${((s.t - t0) / 60).toFixed(1)})`);
+  }
+}
+const fight = (s, mate, week, help) => { const f = new Sim(frontState(structuredClone(s), mate.map(d => ({ ...d, mate: true })))), b = new Battle(f, week); let n = 0, w = 0; while (!b.over && n++ < 12000) { b.step(.05); if (help && (w -= .05) < 0) { w = .3; const z = b.z.slice().sort((a, c) => a.d - c.d)[0]; if (z) { b.hurt(z, 4); b.support('bomb', z.x, z.y); b.support('ice', z.x, z.y); } } } return { r: b.over, hp: b.hp, m: +(b.t / 60).toFixed(1) }; };
+for (const tier of [0, 2]) {
+  const A = new Player('steel', tier), B = new Player('fuel', tier);
+  for (let d = 1; d <= 28; d++) {
+    for (const p of [A, B]) { if (d >= 4 && dow(d) < 7) { const Q = p.R.Q; let n = 0; while ((p.s.stock[Q] || 0) < 60 && n++ < 8) if (!p.g.buy()) for (let i = 0; i < 300; i++) p.g.step(.1); } p.day(); if (p.s.phase !== 'raid') p.build(); }
+    for (const [p, q] of [[A, B], [B, A]]) { const n = sendGoal(d); if (n) { let w = 0; while ((p.s.stock[p.R.P] || 0) < n && w++ < 40) for (let i = 0; i < 100; i++) p.g.step(.1); const g = p.g.send(p.R.P, n); ok(g && g.n === n, `${p.s.role} 第${d}天寄不出 ${n}`); ok(q.g.receive(g), '收件失敗'); ok(!q.g.receive(g), '重複收件沒擋'); } }
+    if (dow(d) === 7) {
+      const w = weekOf(d), full = fight(A.s, B.s.fort, w, false), help = fight(A.s, B.s.fort, w, true), halfF = s => ({ ...s, fort: s.fort.filter((_, i) => i % 2) }), hf = fight(halfF(A.s), halfF(B.s).fort, w, false), none = fight({ ...A.s, fort: [] }, [], w, true), solo = fight(A.s, flip(A.s.fort), w, false), soloB = fight(B.s, flip(B.s.fort), w, false);
+      console.log(`T${tier + 1} 第${w}週 戰力${powerOf(A.s.fort)}+${powerOf(B.s.fort)} 不動手:`, full, '一起點:', help, '一半戰力:', hf, '只用點的:', none, '單人鋼:', solo, '單人燃:', soloB);
+      ok(help.r === 'win', `第${w}週達標還輸`); ok(solo.r === 'win' && soloB.r === 'win', `第${w}週達標單人輸`); ok(none.r === 'lose', `第${w}週不蓋也贏`); ok(hf.r === 'lose', `第${w}週一半戰力也贏`); for (const p of [A, B]) p.s.phase = 'free';
+    }
+    for (const p of [A, B]) { p.g.offline(1); p.g.nextDay(); ok(p.s.day === d + 1, '沒換天'); }
+    if (d === 7) for (const p of [A, B]) console.log(p.s.role, p.log.join(' '), '金幣', p.s.coins, JSON.stringify(p.s.stock));
+  }
 }
 console.log(bad ? `失敗 ${bad} 項` : '全部通過'); process.exit(bad ? 1 : 0);

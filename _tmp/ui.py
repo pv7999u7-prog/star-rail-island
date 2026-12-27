@@ -1,75 +1,94 @@
-# 介面測試，分段同時跑：ui.py <flow|late|size|safari> <輸出資料夾>
-import asyncio,http.server,threading,functools,sys,os,json
+# 介面測試，分段同時跑：ui.py <base|safari|raid|local|net|size> <輸出資料夾>
+import asyncio,http.server,threading,functools,sys,os
 from playwright.async_api import async_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PART,OUT=sys.argv[1:3]
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=ROOT)); threading.Thread(target=srv.serve_forever,daemon=True).start()
 U=f'http://127.0.0.1:{srv.server_port}/index.html?test=1'; say=lambda *a:print(f'[{PART}]',*a,flush=True)
+class P:
+  def __init__(s,g,tag=''): s.g=g; s.ev=g.evaluate; s.w=g.wait_for_timeout; s.c=g.click; s.tag=tag; g.set_default_timeout(15000); g.on('pageerror',lambda e:say('ERR',tag,e)); g.on('console',lambda m:m.type=='error' and say('CON',tag,m.text[:200])); g.on('response',lambda r:r.status>=400 and say('HTTP',r.status,r.url[:120]))
+  async def open(s,shadow=False):
+    await s.g.goto(U); await s.g.wait_for_function('window.__g')
+    if not shadow: await s.ev('__g.view.sun.castShadow=false')
+  async def shot(s,n): await s.g.screenshot(path=f'{OUT}/{n}.png')
+  async def pos(s,x,y): return await s.ev(f'__g.view.screen({x},{y},0)')
+  async def tap(s,x,y): await s.g.mouse.click(*(await s.pos(x,y)))
+  async def build(s,k,x,y): await s.c(f'[data-k={k}]'); await s.tap(x,y); await s.c('#ok-y')
+  async def drag(s,*cs):
+    ps=[await s.pos(*c) for c in cs]; await s.g.mouse.move(*ps[0]); await s.g.mouse.down()
+    for q in ps[1:]: await s.g.mouse.move(*q,steps=5)
+    await s.g.mouse.up()
+  async def ok(s,name,js): say('OK ' if await s.ev(js) else '失敗',s.tag,name)
+  async def run(s,ph): await s.ev(f'(()=>{{for(let i=0;i<6000&&__g.s.phase=="{ph}";i++)__g.sim.step(.1)}})()')
+  async def start(s,role,slot=1): await s.c(f'#slots [data-n="{slot}"]'); await s.c(f'[data-r={role}]'); await s.c('#card [data-go]')
+  async def go(s): await s.c('#card [data-go]')
+  # 直接擺好第 7 天的狀態
+  async def week(s,big,small,side):
+    await s.ev(f'''(()=>{{const s=__g.s;s.day=7;s.phase="raid";s.coins=3000;s.stock={{steel:90,fuel:90,plank:60,ammo:60,napalm:60}};let i=900;const Y=y=>{side}?9-y:y;s.fort=[["{small}",9,3],["{small}",10,2],["{small}",8,1],["{small}",10,4],["{big}",11,3],["{big}",12,2],["{big}",9,1],["wall",6,2]].map(([k,x,y])=>({{k,x,y:Y(y),id:i++,lv:0,paid:30}}));__g.save()}})()''')
+async def base(p):
+  await p.open(); await p.shot(PART+'_title') ; await p.c('#slots [data-n="1"]'); await p.w(200); await p.shot(PART+'_role'); await p.c('[data-r=steel]'); await p.w(200); await p.shot(PART+'_day1'); await p.go()
+  await p.build('drill',7,9); await p.ok('蓋採集站','__g.s.b.length==2&&__g.s.coins==90')
+  await p.drag((7,9),(8,9),(9,9)); await p.ok('半路放手不鋪','__g.s.lines.length==0')
+  await p.drag((7,9),(8,9),(9,9),(8,9),(8,8),(9,8),(10,8),(11,7)); await p.ok('倒退改道','__g.s.lines.length==1&&__g.s.lines[0].path.length==5')
+  await p.run('main'); await p.c('[data-t="0"]'); await p.go(); await p.tap(9,8); await p.c('#panel [data-a=del]'); await p.build('smelt',9,8); await p.drag((7,9),(8,9),(9,9),(9,8)); await p.drag((9,8),(10,8),(11,7)); await p.ok('兩條路','__g.s.lines.length==2')
+  await p.run('chal'); await p.c('[data-p]'); await p.ok('藍圖','__g.s.perks.length==1&&__g.s.phase=="free"')
+  await p.w(700); await p.c('#pw'); await p.w(300); await p.ok('切到前線','__g.front()'); await p.c('[data-k=gun]'); await p.tap(9,7); await p.ok('不能蓋在隊友那半','__g.s.fort.length==0&&document.querySelector("#ok").hidden'); await p.tap(9,3); await p.w(200); await p.shot(PART+'_front'); await p.c('#ok-y')
+  await p.w(400); await p.ok('戰力 10、扣鋼材、任務完成','__g.F.power()==10&&__g.s.fort.length==1&&__g.s.done==1'); await p.c('[data-a=swap]'); await p.ok('回基地','!__g.front()&&__g.s.b.length==3'); await p.w(300); await p.shot(PART+'_base')
+  await p.c('#b-help'); await p.w(200); await p.shot(PART+'_help'); await p.go()
+  await p.c('#b-end'); await p.w(300); await p.shot(PART+'_close'); await p.c('[data-f="3"]'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.shot(PART+'_day2'); await p.go(); await p.ok('第 2 天','__g.s.day==2&&__g.s.phase=="main"&&__g.s.fort.length==1')
+async def raid(p):
+  await p.open(); await p.start('steel'); await p.week('mortar','gun',0); await p.ev('__g.s.fort=[];__g.save()'); await p.open(True); await p.c('#slots [data-n="1"]'); await p.w(400); await p.shot('raid_intro'); await p.go()
+  await p.c('[data-a=raid]'); await p.c('[data-y]'); await p.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()'); await p.go(); await p.ok('輸了可重來','__g.s.phase=="raid"&&__g.s.raidTry==1&&!__g.B&&__g.front()')
+  await p.week('mortar','gun',0); await p.open(True); await p.c('#slots [data-n="1"]'); await p.w(500)
+  if await p.ev('__g.modal'): await p.go()
+  await p.w(300); await p.shot('raid_ready'); await p.c('[data-a=raid]'); await p.ok('機器人守另一半','__g.F.s.mate.length==__g.s.fort.length')
+  await p.ev('(()=>{const b=__g.B;for(let i=0;i<1100;i++)b.step(.05)})()'); await p.w(400); a=await p.ev('__g.s.stock.ammo'); await p.c('[data-aid=bomb]'); await p.tap(5,2); await p.w(300); await p.shot('raid_fight'); await p.ok('空襲扣彈藥',f'__g.s.stock.ammo=={a}-4')
+  await p.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()'); await p.g.wait_for_selector('#card [data-go]',timeout=45000); await p.w(200); await p.shot('raid_win'); await p.ok('贏了','__g.s.phase=="free"&&__g.s.wins==1&&__g.s.bp==1'); await p.go(); await p.c('[data-p]'); await p.w(600)
+  await p.c('#b-end'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.ok('進第 2 週','__g.s.day==8&&__g.s.phase=="main"&&__g.s.fort.length==8'); await p.shot('raid_week2')
+async def local(p):
+  await p.open(); await p.start('steel'); await p.ev('__g.s.stock.steel=50;__g.s.stock.fuel=0;__g.save()'); await p.c('#b-team'); await p.ok('還沒有隊友','document.querySelector("#card").textContent.includes("機器人")'); await p.c('[data-x]'); await p.open()
+  await p.start('fuel',2); await p.open(); await p.c('#slots [data-n="1"]'); await p.w(300)
+  if await p.ev('__g.modal'): await p.go()
+  await p.c('#b-team'); await p.c('[data-give=steel][data-n="20"]'); await p.w(200); await p.shot('local_team'); await p.ok('寄出扣倉庫、有謝禮','__g.s.stock.steel==30&&__g.s.sent==20&&__g.s.outbox.length==0'); c=await p.ev('__g.s.coins'); await p.c('[data-buy]'); await p.c('[data-y]'); await p.ok('向總部買',f'__g.s.stock.fuel==10&&__g.s.coins=={c}-40'); await p.c('[data-x]'); await p.open()
+  await p.c('#slots [data-n="2"]'); await p.w(400); await p.shot('local_mail'); await p.ok('2 號收到鋼材','__g.s.stock.steel==20&&__g.s.inbox.length==0'); await p.go()
+  # 出貨：指揮部 → 化工廠
+  await p.ev('__g.s.day=4;__g.s.coins=999;__g.s.stock.steel=30'); await p.build('chem',9,6); await p.drag((11,6),(10,6),(9,6)); await p.ok('指揮部可以出貨','__g.s.lines.length==1'); await p.ev('for(let i=0;i<60;i++)__g.sim.step(.1)'); await p.ok('化工廠收到鋼材','__g.s.b.find(b=>b.k=="chem").inb.steel>0'); await p.tap(9,6); await p.w(200); await p.shot('local_chem')
+async def net(b):
+  A=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'甲'); B=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'乙')
+  for p,r,args in((A,'steel',('mortar','gun',0)),(B,'fuel',('burn','fire',1))): await p.open(); await p.start(r); await p.week(*args)
+  await B.ev('__g.s.day=3;__g.s.phase="main";__g.save()') # 乙還在第 3 天，也能來幫忙
+  await A.ev('__g.s.stock.steel=90'); await A.c('#b-team'); await A.c('[data-give=steel][data-n="20"]'); await A.ok('沒連線先待寄','__g.s.outbox.length==1'); await A.c('[data-host]'); await A.g.wait_for_selector('.code',timeout=30000); code=await A.g.inner_text('.code')
+  await B.c('#b-team'); await B.g.fill('#room',code); s0=await B.ev('__g.s.stock.steel'); await B.c('[data-join]')
+  for p in(A,B): await p.g.wait_for_function('__g.net.peer',timeout=30000)
+  await A.w(1500); await A.shot('net_team'); await B.ok('連上後收到待寄',f'__g.s.stock.steel=={s0}+20'); await A.ok('待寄清空','__g.s.outbox.length==0')
+  f0=await A.ev('__g.s.stock.fuel'); await B.c('[data-give=fuel][data-n="10"]'); await A.w(1200); await A.ok('即時收到燃料',f'__g.s.stock.fuel=={f0}+10')
+  for p in(A,B): await p.c('#card [data-x]'); await p.w(400)
+  await A.ev('__g.setView(true)'); await A.w(900)
+  if await A.ev('__g.modal'): await A.go()
+  await A.ok('看得到隊友砲塔','__g.F.s.mate.length==8&&__g.F.s.mate.every(d=>d.y>4)')
+  if await B.ev('__g.modal'): await B.go()
+  await A.c('[data-a=raid]'); await B.g.wait_for_selector('#card [data-y]'); await B.shot('net_ask'); await B.c('#card [data-y]'); await A.g.wait_for_function('__g.B'); await B.ok('乙是跟隨端','__g.B.remote'); await A.ok('甲是主機','!__g.B.remote')
+  await A.g.wait_for_function('__g.B.z.length>3',timeout=30000); await B.w(700); await B.ok('乙看得到殭屍','__g.B.z.length>2'); say('兩邊位置差',await A.ev('__g.B.z[0].x.toFixed(2)'),await B.ev('__g.B.z[0].x.toFixed(2)'))
+  h=await A.ev('(()=>{const z=__g.B.z.at(-1);z.hp=z.max=500;window.zid=z.id;return z.id})()'); await B.w(500); await B.ev(f'(()=>{{const z=__g.B.z.find(z=>z.id=={h});for(let i=0;i<5;i++)__g.B.hurt(z)}})()'); await A.w(700); await A.ok('乙點殭屍有扣血','(__g.B.z.find(z=>z.id==zid)?.hp??0)<=480')
+  f=await B.ev('__g.s.stock.fuel'); await B.c('[data-aid=ice]'); await B.tap(4,8); await A.w(600); await A.ok('乙的冷凍彈生效','__g.B.cd.ice>5'); await B.ok('乙扣自己的燃料',f'__g.s.stock.fuel=={f}-6'); await A.shot('net_fightA'); await B.shot('net_fightB')
+  await A.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()')
+  for p in(A,B): await p.g.wait_for_selector('#card [data-go]',timeout=60000)
+  await A.ok('甲過關','__g.s.phase=="free"&&__g.s.wins==1'); await B.ok('乙幫忙拿獎勵、進度不變','__g.s.phase=="main"&&__g.s.day==3&&!__g.s.wins'); await B.shot('net_winB')
+  await A.g.close(); await B.g.wait_for_function('!__g.net.peer',timeout=30000); await B.ok('斷線後照常','!__g.net.on')
+async def size(p):
+  await p.open(True); await p.start('steel'); await p.w(500); say('繪製次數/三角形',await p.ev('[__g.view.r.info.render.calls,__g.view.r.info.render.triangles]'))
+  clear='(()=>{const o=document.querySelector("#order").getBoundingClientRect(),b=document.querySelector("#bar").getBoundingClientRect(),t=document.querySelector("#top").getBoundingClientRect();return o.bottom<=b.top+1&&t.right<=innerWidth+1&&t.bottom<=o.top+1})()'
+  for n,x,y in(('land',844,390),('phone',390,844),('port',820,1180),('ipad',1180,820)):
+    await p.g.set_viewport_size({'width':x,'height':y})
+    for d,ph in((1,'main'),(2,'chal'),(4,'chal'),(5,'chal'),(6,'chal'),(6,'main')): await p.ev(f'__g.s.day={d};__g.s.phase="{ph}"'); await p.w(330); (await p.ev(clear)) or say('失敗',n,d,ph,'訂單卡被擋')
+    await p.shot('size_'+n)
+  await p.ev('__g.s.day=5;__g.s.phase="main";__g.setView(true)')
+  for n,x,y in(('fland',844,390),('fphone',390,844)): await p.g.set_viewport_size({'width':x,'height':y}); await p.w(400); await p.ok(n+' 前線卡片','('+clear+')'); await p.shot('size_'+n)
 async def main():
-  async with async_playwright() as p:
-    b=await (p.webkit if PART=='safari' else p.chromium).launch(); g=await b.new_page(viewport={'width':1180,'height':820}); g.set_default_timeout(12000)
-    g.on('pageerror',lambda e:say('ERR',e)); g.on('console',lambda m:m.type=='error' and say('CON',m.text[:200])); g.on('response',lambda r:r.status>=400 and say('HTTP',r.status,r.url))
-    ev=g.evaluate; w=g.wait_for_timeout; shot=lambda n:g.screenshot(path=f'{OUT}/{n}.png')
-    async def tap(x,y): await g.mouse.click(*(await ev(f'__g.view.screen({x},{y},0)')))
-    async def build(k,x,y): await g.click(f'[data-k={k}]'); await tap(x,y); await g.click('#ok-y')
-    async def drag(*cs):
-      ps=[await ev(f'__g.view.screen({x},{y},0)') for x,y in cs]; await g.mouse.move(*ps[0]); await g.mouse.down()
-      for q in ps[1:]: await g.mouse.move(*q,steps=5)
-      await g.mouse.up()
-    async def ok(name,js): say('OK ' if await ev(js) else '失敗',name)
-    run=lambda ph:ev(f'(()=>{{for(let i=0;i<6000&&__g.s.phase=="{ph}";i++)__g.sim.step(.1)}})()')
-    await g.goto(U); await g.wait_for_function('window.__g')
-    if PART in('flow','late','boss'): await ev('__g.view.sun.castShadow=false') # 測操作不看陰影，跑得比較快
-    if PART=='size': await w(800); await shot('title')
-    await g.click('#slots button'); await g.click('#card button')
-    if PART in('flow','safari'):
-      await g.click('[data-k=drill]'); await tap(7,9); await w(200); await shot(PART+'_ghost'); await g.click('#ok-y'); await ok('蓋採集站','__g.s.b.length==2&&__g.s.coins==90')
-      await drag((7,9),(8,9),(9,9)); await ok('半路放手不鋪','__g.s.lines.length==0&&__g.s.coins==90')
-      await drag((7,9),(8,9),(9,9),(8,9),(8,8),(9,8),(10,8),(11,7)); await ok('倒退改道','__g.s.lines.length==1&&__g.s.lines[0].path.length==5')
-      await run('main'); await g.click('[data-t="0"]'); await w(300); await shot(PART+'_chal'); await g.click('[data-go]'); await tap(9,8); await g.click('#panel [data-a=del]'); await ok('拆補給路全退','__g.s.lines.length==0')
-      await build('smelt',9,8); await drag((7,9),(8,9),(9,9),(9,8)); await drag((9,8),(10,8),(11,7)); await tap(9,8); await w(300); await shot(PART+'_panel')
-      await ok('兩條路','__g.s.lines.length==2'); await run('chal'); await g.click('[data-p]'); await ok('藍圖','__g.s.perks.length==1&&__g.s.phase=="free"')
-      await g.click('#b-help'); await w(200); await shot(PART+'_help'); await g.click('[data-go]'); await ok('試玩不限時間','document.querySelector("#clock").hidden'); await w(700); await g.click('#b-end'); await g.click('[data-f="3"]'); c=await ev('JSON.parse(localStorage["front-base-v1-1"]).coins'); await w(1500); await g.click('[data-x]')
-      say('OK ' if c==await ev('JSON.parse(localStorage["front-base-v1-1"]).coins') else '失敗','收班後不再賺錢')
-      await g.click('#slots button'); await ok('重開仍是收班','__g.modal&&__g.s.closed'); await g.click('[data-next]'); await w(300); await g.click('#card button'); await w(300); await shot(PART+'_next'); await ok('馬上玩下一天','__g.s.day==2&&__g.s.phase=="main"&&!__g.s.closed'); await g.click('[data-go]')
-      await ev('localStorage["star-rail-limit2"]="12";__g.s.active=719.5'); await w(2500); await ok('設 12 分鐘會準時收班','__g.s.closed&&!document.querySelector("[data-next]")')
-    if PART=='late':
-      await ev('__g.s.day=5;__g.s.coins=5000;__g.s.phase="main";__g.save()'); await g.reload(); await g.wait_for_function('window.__g'); await g.click('#slots button'); await w(200); await shot('late_day5'); await g.click('#card button')
-      await ev('__g.s.phase="free";__g.flow()'); await w(4000); await shot('late_launch'); await g.wait_for_selector('#card button',timeout=40000); await w(300); await shot('late_end'); await g.click('#card button'); await g.reload(); await g.wait_for_function('window.__g')
-      await g.click('#b-parent'); await g.fill('#pin','1234'); await g.click('[data-y]'); await g.click('[data-skip="1"]'); await shot('late_parent'); await g.click('[data-x]'); await g.click('#slots button'); await w(300); await ok('發車後隔天仍可玩','__g.s.launched&&!__g.s.closed')
-    if PART=='stuck': # 重現：採集站都直接接指揮部，煉鋼廠沒料；手機橫拿；畫布大小改變但視窗沒通知
-      await g.set_viewport_size({'width':844,'height':390}); await build('drill',7,9); await drag((7,9),(8,9),(9,9),(10,8),(11,7)); await run('main'); await g.click('[data-t="0"]'); await w(300); await shot(PART+'_chal'); await g.click('[data-go]'); await build('smelt',9,7); await drag((9,7),(10,7),(11,7))
-      await tap(9,7); await w(300); await ok('面板說缺礦石','document.querySelector("#panel").textContent.includes("缺礦石")'); await shot('stuck_panel'); await g.click('#panel [data-a=x]')
-      await ev('history.replaceState(0,"","?test=5")'); await g.reload(); await g.wait_for_function('window.__g'); await g.click('#slots button'); await w(12000); await ok('卡住自動提示','!document.querySelector("#tip").hidden&&document.querySelector("#tip").textContent.includes("拖到煉鋼廠")'); await shot('stuck_tip')
-      await ok('訂單卡沒被擋','document.querySelector("#order").getBoundingClientRect().bottom<=document.querySelector("#bar").getBoundingClientRect().top')
-      await ev('document.querySelector("#cv").style.width="600px"'); await w(400); await ok('不變形','Math.abs(__g.view.cam.aspect-600/390)<.01')
-      await ev('document.querySelector("#cv").style.width=""')
-      for d,ph in((2,'main'),(2,'chal'),(3,'chal'),(4,'chal'),(5,'main'),(5,'chal')):
-        await ev(f'__g.s.day={d};__g.s.phase="{ph}"'); await w(500); await ok(f'第{d}天{ph}訂單卡沒被擋','document.querySelector("#order").getBoundingClientRect().bottom<=document.querySelector("#bar").getBoundingClientRect().top')
-      await shot('stuck_day5')
-    if PART in('raid','boss'):
-      day=2 if PART=='raid' else 5
-      await ev(f'__g.s.day={day};__g.s.phase="raid";__g.s.coins=5000;__g.s.stock={{steel:300,fuel:300,ammo:300,plank:300}};__g.flow()'); await w(300); await shot(PART+'_intro'); await g.click('[data-go]'); await w(400)
-      if PART=='raid': # 沒蓋砲塔 → 輸了沒損失，可以再來
-        await g.click('[data-a=raid]'); await g.click('[data-y]'); await ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()'); await g.wait_for_selector('#card [data-go]'); await ok('輸了可重來','__g.s.phase=="raid"&&__g.s.raidTry==1&&!__g.B'); await w(300); await shot('raid_lose'); await g.click('#card [data-go]')
-      spots=[('gun',9,5),('fire',10,5),('gun',8,6)]+([] if PART=='raid' else [('mortar',13,5),('gun',10,3),('fire',9,7),('mortar',13,8),('wall',4,3),('gun',11,8),('mortar',12,8),('gun',9,3),('fire',10,8),('mortar',12,4)])
-      for i,(k,x,y) in enumerate(spots):
-        await g.click(f'[data-k={k}]'); await tap(x,y)
-        if i==2: await w(300); await shot(PART+'_place')
-        await g.click('#ok-y')
-      await ok('砲塔蓋好',f'__g.s.decos.length=={len(spots)}'); await ok('扣了倉庫資源','__g.s.stock.steel<300&&__g.s.stock.fuel<300')
-      await g.click('[data-a=raid]'); await ev(f'(()=>{{const b=__g.B;for(let i=0;i<{260 if PART=="raid" else 1000};i++)b.step(.05)}})()'); await w(500); await shot(PART+'_fight')
-      await ok('打得到殭屍','(()=>{const z=__g.B.z[0];if(!z)return false;const h=z.hp,[x,y]=__g.view.screen(z.x,z.y,.45);document.querySelector("#cv").dispatchEvent(new PointerEvent("pointerdown",{clientX:x,clientY:y,pointerId:7}));document.querySelector("#cv").dispatchEvent(new PointerEvent("pointerdown",{clientX:x,clientY:y,pointerId:8}));return __g.B.z[0]!==z||z.hp<=h-8+.01})()')
-      f=await ev('__g.s.stock.fuel'); await g.click('[data-aid=ice]'); await tap(5,3); await ok('冷凍彈扣燃料',f'__g.s.stock.fuel=={f}-6')
-      if PART=='boss':
-        await ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over&&!b.z.some(z=>z.k=="king"&&z.x>4);i++)b.step(.05)})()'); await w(400); await shot('boss_king')
-      await ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()'); await g.wait_for_selector('#card [data-go]'); await ok('守住了','__g.s.phase=="free"&&!__g.B'); await w(300); await shot(PART+'_win'); await g.click('#card [data-go]')
-      if PART=='boss': await w(3500); await shot('boss_victory'); await g.wait_for_selector('#card button',timeout=40000); await ok('破關','__g.s.launched')
-    if PART=='size':
-      say('GPU',await ev('(()=>{const c=__g.view.r.getContext(),x=c.getExtension("WEBGL_debug_renderer_info");return c.getParameter(x.UNMASKED_RENDERER_WEBGL)})()'),'繪製次數/三角形',await ev('[__g.view.r.info.render.calls,__g.view.r.info.render.triangles]'))
-      for n,x,y in(('phone',390,844),('land',844,390),('port',820,1180),('mini',1024,768)): await g.set_viewport_size({'width':x,'height':y}); await w(500); await shot('size_'+n)
-      await ev('__g.s.day=4;__g.s.phase="raid";__g.s.coins=900;__g.s.stock={steel:90,fuel:90,ammo:90,plank:90};__g.flow()'); await g.click('[data-go]')
-      for n,x,y in(('rphone',390,844),('rland',844,390)): await g.set_viewport_size({'width':x,'height':y}); await w(500); await shot('size_'+n)
+  async with async_playwright() as pw:
+    b=await (pw.webkit if PART=='safari' else pw.chromium).launch()
+    if PART=='net': await net(b)
+    else: await {'base':base,'safari':base,'raid':raid,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
     await b.close(); say('完成')
 asyncio.run(main())
