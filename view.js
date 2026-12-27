@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=9';
-import { ICON } from './icons.js?v=9';
+import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=10';
+import { ICON } from './icons.js?v=10';
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl: (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n),
@@ -70,6 +70,9 @@ function building(k, raw) {
     for (const [x, y] of [[-.3, .14], [-.12, .14], [-.21, .28]]) K.add(G.cyl(.075, .075, .24, 7), C.brown, x, y, .33, [1.571, 0, 0]).add(G.cyl(.055, .055, .01, 7), 0xf0cc99, x, y, .456, [1.571, 0, 0]);
     const b = new Kit(); b.add(G.cyl(.19, .19, .025, 12), 0xdfe4f2, 0, 0, 0, [1.571, 0, 0]); for (let i = 0; i < 8; i++) b.add(G.box(.05, .05, .025), 0xdfe4f2, Math.cos(i * .785) * .19, Math.sin(i * .785) * .19, 0, [0, 0, i * .785 + .5]); b.add(G.ball(.04), C.dark, 0, 0, .02);
     K.add(G.box(.36, .12, .16), C.tan, .24, .14, .3); spin = b.mesh(); spin.position.set(.24, .26, .3);
+  } else if (k === 'depot') {
+    K.add(G.box(.66, .34, .5), OLIVE, 0, .25, -.12).add(G.box(.74, .07, .58), 0x4d5933, 0, .45, -.12).add(G.box(.3, .24, .03), C.dark, 0, .2, .14).add(G.box(.3, .04, .035), C.gold, 0, .33, .142).add(G.cyl(.018, .02, .6, 5), C.stone, .27, .75, -.28).add(G.box(.24, .15, .02), C.red, .4, .97, -.28)
+      .add(G.box(.18, .16, .18), C.tan, -.3, .16, .3).add(G.box(.15, .13, .15), 0xc3cede, -.12, .145, .36).add(G.box(.18, .16, .18), 0xe0483a, .3, .16, .3);
   } else if (k === 'mess') {
     K.add(G.box(.76, .36, .56), 0xf4d9a8, 0, .26, -.08).add(roofGeo(.9, .26, .66), 0x9a7b4a, 0, .44, -.08).add(G.cyl(.07, .08, .34, 6), 0xb5543c, .24, .72, -.2).add(G.box(.18, .26, .03), 0x5a4a3a, -.2, .21, .21).add(G.box(.2, .14, .03), 0xffe38a, .14, .28, .21).add(G.box(.2, .16, .18), 0x9a7b4a, .3, .16, .32).add(G.box(.16, .13, .15), 0xe8873a, .1, .15, .36);
   } else if (k === 'fab') {

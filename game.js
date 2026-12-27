@@ -1,8 +1,8 @@
 // 前線補給站：操作、每日流程、存檔、家長專區
-import { Sim, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, BUF, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=9';
-import { View } from './view.js?v=9';
-import { ICON } from './icons.js?v=9';
-import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=9';
+import { Sim, isHq, newState, W, H, ITEMS, KINDS, DECOS, TOWERS, PROPS, ROLES, PERKS, EVENTS, WEEK, BUY, BUF, TECHS, LANDS, frontState, migrate, autoPlace, labGoal, ordersOf, powerGoal, raidGoal, sendGoal, daysLeft, dow, weekOf, raidOf, powerOf, key } from './sim.js?v=10';
+import { View } from './view.js?v=10';
+import { ICON } from './icons.js?v=10';
+import { Battle, Remote, SUPPORT, ZOMBIES } from './battle.js?v=10';
 const $ = q => document.querySelector(q), ic = k => `<span class="ic">${ICON[k]}</span>`, kic = k => `<span class="ic">${ICON[k]}</span>`;
 const Q = new URLSearchParams(location.search), FAST = Q.has('test') ? +(Q.get('test') || 1) : 1;
 document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = ICON[e.dataset.i]; });
@@ -94,6 +94,7 @@ function flowOf(items) {
 function help() {
   modal(`<h2>怎麼玩</h2><div class="help"><h3>目標</h3><p>把訂單要的貨送到指揮部。左邊的卡片會寫要送什麼、還差多少。</p>
   <h3>蓋機器</h3><p>點下面的機器，再點地圖上的格子，按「蓋在這裡」。採集站只能蓋在礦石、原油或樹林上，其他機器蓋在空草地。</p>
+  <h3>指揮部旁邊太擠</h3><p>第 4 天起可以蓋「倉庫分站」，它和指揮部共用倉庫。蓋在工廠旁邊，收貨、出貨都可以接它，每塊土地最多 3 座。</p>
   <h3>放大地圖</h3><p>兩指張開可以放大，放大後用一指拖空地可以移動。也可以按右邊的 ＋ 和 －。</p>
   <h3>鋪補給路</h3><p>手指按住一座機器，一路拖到另一座機器或指揮部再放開。卡車會自己來回載貨。直接接到指揮部的礦石，不會變成鋼材。</p>
   <h3>配方</h3><div class="flow">${Object.keys(KINDS).filter(k => KINDS[k].in && sim.mine(k)).map(row).join('')}</div>
@@ -168,7 +169,7 @@ async function drop() { const m = net.mod; Object.assign(net, { on: false, code:
 async function connect(code) {
   if (code !== undefined && !/^\d{4}$/.test(code)) return toast('請輸入 4 個數字'); modal('<h2>連線中…</h2><p>第一次要等幾秒</p>');
   try {
-    if (!net.mod) { net.mod = await import('./net.js?v=9'); net.mod.onMessage(onNet); }
+    if (!net.mod) { net.mod = await import('./net.js?v=10'); net.mod.onMessage(onNet); }
     const me = { cls: 'knight', name: ROLES[s.role].name, lv: 1, stage: 1 }, cb = { onPeer: () => { hello(); clearTimeout(net.t); net.t = setTimeout(() => { if (net.on && !net.peer) drop().then(() => { toast('對方不是前線補給站，已離開'); if (teamOpen()) team(); }); }, 15000); }, onDisconnect: lost, onError: m => toast(m) };
     const got = code === undefined ? await net.mod.createRoom(me, cb) : await net.mod.joinRoom(code, me, cb); if (!got) throw new Error('連線取消'); Object.assign(net, { on: true, code: got.code, host: code === undefined }); hello(); team();
   } catch (e) { net.on = false; team(String(e.message || e).replace(/[<>&]/g, '')); }
@@ -306,14 +307,14 @@ $('#order').addEventListener('click', e => { const a = e.target.closest('[data-a
 // 找出訂單還缺哪一步（新手引導和提示共用）
 let hint = null, stuck = 0, progKey = '';
 function missing(item, to) {
-  const ext = item === ROLES[s.role].Q && to.k !== 'hq', mk = !ext && Object.keys(KINDS).find(k => KINDS[k].out === item), src = ext ? [s.b[0]] : s.b.filter(b => b.k !== 'hq' && sim.outOf(b) === item);
+  const ext = item === ROLES[s.role].Q && !isHq(to), mk = !ext && Object.keys(KINDS).find(k => KINDS[k].out === item), src = ext ? s.b.filter(isHq) : s.b.filter(b => !isHq(b) && sim.outOf(b) === item);
   if (ext && !(s.stock[item] > 0)) return { text: `倉庫沒有${ITEMS[item].name}。按上面的「隊友」，請他寄來或向總部買` };
   if (!src.length) {
     if (mk) return { kind: mk, text: `先蓋一座${KINDS[mk].name}（${KINDS[mk].desc}）` };
     let best = null; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (sim.raw(x, y) === item && sim.canPlace('drill', x, y)) { const d = Math.abs(x - to.x) + Math.abs(y - to.y); if (d > 1 && (!best || d < best.d)) best = { x, y, d }; }
     return { kind: 'drill', at: best, text: tool === 'drill' ? `點發亮的${ITEMS[item].name}格子` : `點下面的「採集站」，蓋在${ITEMS[item].name}上` };
   }
-  const linked = src.find(b => s.lines.some(l => l.from === b.id && l.to === to.id));
+  const linked = src.find(b => s.lines.some(l => l.from === b.id && (l.to === to.id || (isHq(to) && isHq(sim.byId.get(l.to))))));
   if (!linked) { const b = src[0]; return { link: [b, to], text: `手指從${b.k === 'hq' ? '指揮部' : KINDS[b.k].name}拖到${to.k === 'hq' ? '指揮部' : KINDS[to.k].name}，鋪一條補給路` }; }
   if (mk) for (const i in KINDS[mk].in) { const m = missing(i, linked); if (m) return m; }
   return null;
@@ -325,7 +326,7 @@ function findHint() {
   if (o && (auto || hintOn || stuck > 25)) { for (const i in o.need) if ((hint = missing(i, s.b[0]))) break;
     if (!hint) { hint = { text: o.type === 'rate' ? '想更快：再蓋一座採集站和工廠，或把它們升級。兩條線會比一條快' : '路線接好了，等卡車把貨送到指揮部' }; } }
   $('#tip').hidden = !hint || modalOpen || !!drag || !!ghost || !$('#panel').hidden && innerWidth < 1000; if (hint && was !== hint.text) $('#tip').textContent = hint.text; else if (hint) $('#tip').textContent = hint.text;
-  let g = null; if (hint?.link && !drag) { const [a, b] = hint.link; let best = null; for (const c of sim.cells(b)) { const r = sim.extend(a, [], c[0], c[1], 30); if (r?.done && (!best || r.path.length < best.path.length)) best = r; } if (best) g = [[a.x, a.y], ...best.path, best.z]; }
+  let g = null; if (hint?.link && !drag) { const [a, b] = hint.link; let best = null; for (const c of sim.cells(b)) { const r = sim.extend(a, [], c[0], c[1], 30); if (r?.done && (!best || r.path.length < best.path.length)) best = r; } if (best) g = [[a.x, a.y], ...best.path, best.z]; else if (isHq(a) || isHq(b)) { hint = { kind: 'depot', text: '指揮部旁邊太擠，接不過去。在工廠旁邊蓋一座「倉庫分站」，改接它就好' }; $('#tip').textContent = hint.text; } }
   view.guide(g); view.point(hint?.at && tool === 'drill' && !ghost ? { ...hint.at, h: .9 } : null);
 }
 
@@ -355,15 +356,16 @@ function why(b) { // 卡住的原因和解法
 }
 function lack(b) { // 說清楚缺什麼、要從哪裡接過來
   const need = Object.keys(A.need(b.k) || {}).filter(i => !A.s.lines.some(l => l.to === b.id && A.itemOf(l) === i));
-  return need.map(i => { if (i === A.supply(b)) return `<p class="warn">缺${ITEMS[i].name}！從${A.main ? '運輸站' : '指揮部'}拖一條路到這裡${A.main ? '' : '，把隊友寄來的運過來'}。</p>`; const mk = Object.keys(KINDS).find(k => KINDS[k].out === i) || 'drill'; return `<p class="warn">缺${ITEMS[i].name}！從${ITEMS[i].name}的${KINDS[mk].name}拖一條補給路到這裡。</p>`; }).join('');
+  return need.map(i => { if (i === A.supply(b)) return `<p class="warn">缺${ITEMS[i].name}！從${A.main ? '運輸站' : '指揮部'}或倉庫分站拖一條路到這裡${A.main ? '' : '，把隊友寄來的運過來'}。</p>`; const mk = Object.keys(KINDS).find(k => KINDS[k].out === i) || 'drill'; return `<p class="warn">缺${ITEMS[i].name}！從${ITEMS[i].name}的${KINDS[mk].name}拖一條補給路到這裡。</p>`; }).join('');
 }
 function panel() {
   const o = sel; let h = '<button class="x" data-a="x" aria-label="關閉">×</button>';
   if (o.mate) h += `<h3>${TOWERS[o.k].name}　${o.lv + 1} 級</h3><p>這是${mate.name}的。</p>`;
-  else if (o.path) { const f = A.byId.get(o.from), t = A.byId.get(o.to), c = A.carCost(o); h += `<h3>${f.k === 'hq' ? '指揮部' : KINDS[f.k].name} → ${t.k === 'hq' ? '指揮部' : KINDS[t.k].name}</h3><p>${o.path.length} 格，一趟載 ${A.cap(o)} 份${ITEMS[A.itemOf(o)].name}<br>每分鐘最多運 ${A.haul(o)} 份</p>${f.k !== 'hq' ? A.haul(o) < A.perMin(f) ? `<p class="warn">${KINDS[f.k].name}每分鐘做 ${A.perMin(f)} 份，這條路運不完。</p>` : `<p class="tipc">${KINDS[f.k].name}每分鐘做 ${A.perMin(f)} 份，這條路夠用。</p>` : ''}${c ? `<button class="btn" data-a="car">加拖車　${c} 金幣</button>` : '<p>拖車已加滿</p>'}`; }
+  else if (o.path) { const f = A.byId.get(o.from), t = A.byId.get(o.to), c = A.carCost(o); h += `<h3>${f.k === 'hq' ? '指揮部' : KINDS[f.k].name} → ${t.k === 'hq' ? '指揮部' : KINDS[t.k].name}</h3><p>${o.path.length} 格，一趟載 ${A.cap(o)} 份${ITEMS[A.itemOf(o)].name}<br>每分鐘最多運 ${A.haul(o)} 份</p>${!isHq(f) ? A.haul(o) < A.perMin(f) ? `<p class="warn">${KINDS[f.k].name}每分鐘做 ${A.perMin(f)} 份，這條路運不完。</p>` : `<p class="tipc">${KINDS[f.k].name}每分鐘做 ${A.perMin(f)} 份，這條路夠用。</p>` : ''}${c ? `<button class="btn" data-a="car">加拖車　${c} 金幣</button>` : '<p>拖車已加滿</p>'}`; }
   else if (o.k === 'hq') h += `<h3>${A.main ? '運輸站' : '指揮部'}</h3><p>什麼貨都收，送到就有金幣，也會存進倉庫。</p><p><b>倉庫</b></p><div class="stock">${Object.entries(s.stock).map(([i, n]) => `<span>${ic(i)}${n}</span>`).join('')}</div>`;
   else if (TOWERS[o.k]) { const d = TOWERS[o.k], c = d.range && A.upgradeCost(o); h += `<h3>${d.name}${d.range ? `　${o.lv + 1} 級` : ''}</h3><p>${d.desc}<br>戰力 ${powerOf([o], s.tech)}</p>${c ? `<button class="btn" data-a="up">升級，戰力 +${d.power / 2}　${c} 金幣</button>` : d.range ? '<p>已升到最高級</p>' : ''}`; }
   else if (DECOS[o.k]) h += `<h3>${DECOS[o.k].name}</h3>`;
+  else if (o.k === 'depot') h += `<h3>倉庫分站</h3><p>和指揮部共用倉庫。工廠做好的貨可以送來這裡，也能從這裡把${ITEMS[ROLES[s.role].Q].name}送去工廠。</p>`;
   else if (o.k === 'lab') h += `<h3>研究所</h3><p>${s.lab ? `正在研發：${TECHS[s.lab.id].name(s.role)}，還要 ${Math.ceil(s.lab.left)} 秒` : '現在沒有研發'}</p><button class="btn" data-a="lab">打開研發</button>`;
   else { const d = KINDS[o.k], c = A.upgradeCost(o), out = A.outOf(o); h += `<h3>${d.name}　${o.lv + 1} 級</h3><p>${o.k === 'drill' ? '採收' + ITEMS[out].name : d.desc}<br>每分鐘${o.k === 'drill' ? '採' : '做'} ${A.perMin(o)} 份</p><div class="stock">${Object.keys(A.need(o.k) || {}).map(i => `<span>${ic(i)}${o.inb[i] || 0}/${BUF}</span>`).join('')}${d.in ? '→' : ''}<span>${ic(out)}${o.out}/${BUF}</span></div>${lack(o) || why(o)}${c ? `<button class="btn" data-a="up">升級加快　${c} 金幣</button>` : '<p>已升到最高級</p>'}`; }
   if (TOWERS[o.k] && !o.mate) h += '<button class="btn sub" data-a="stow">收回庫存，可免費重擺</button>';
@@ -406,7 +408,7 @@ cv.addEventListener('pointermove', e => {
     if (down && !drag && down.id === e.pointerId && view.z > 1) { if (down.pan || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) { if (!down.pan) { down.pan = true; view.panBy(e.clientX - down.x, e.clientY - down.y); } else view.panBy(dx, dy); placeOk(); } return; } }
   if (!down || e.pointerId !== down.id || !drag) return; const c = view.pick(e.clientX, e.clientY); if (!c || same(c, drag.last)) return; drag.last = c;
   const d = drag, at = A.cell.get(key(...c)); if (at === d.from) { d.path = []; d.done = null; view.path(null); return; }
-  if (!d.moved) { d.moved = true; select(null); if (front() || (d.from.k === 'hq' && !A.s.b.some(b => A.supply(b)))) { drag = null; sfx.no(); return toast(front() ? '前線不用鋪路' : '要從機器拖到指揮部'); } }
+  if (!d.moved) { d.moved = true; select(null); if (front() || (isHq(d.from) && !A.s.b.some(b => A.supply(b)))) { drag = null; sfx.no(); return toast(front() ? '前線不用鋪路' : '要從機器拖到指揮部'); } }
   const i = d.path.findIndex(p => same(p, c)); if (i >= 0) { d.path.length = i + 1; d.done = null; } else { const r = A.extend(d.from, d.path, c[0], c[1]); if (r) { if (r.path.length > d.path.length || r.done) sfx.tap(); d.path = r.path; d.done = r.done; d.z = r.z; } }
   d.err = d.done ? A.lineError(d.from, d.done) : ''; view.path(d.path, !!d.err || d.path.length * A.railCost() > s.coins); findHint();
 });
@@ -414,7 +416,7 @@ const up = e => {
   if (lift(e)) return; if (!down || e.pointerId !== down.id) return; if (down.pan) { down = null; return; } const c = down.c, d = drag; down = null; drag = null; view.path(null); if (e.type === 'pointercancel' || modalOpen) return; if (!c) return select(null);
   if (tool) { const u = view.pick(e.clientX, e.clientY); if (u) setGhost(...u); return; }
   if (d?.moved) {
-    if (!d.done) { if (d.path.length) { sfx.no(); toast('要一路拖到另一座機器或指揮部'); } return ui(); }
+    if (!d.done) { if (d.path.length) { sfx.no(); toast(isHq(d.from) && sim.unlocked('depot') ? '接不過去的話，在工廠旁邊蓋「倉庫分站」' : '要一路拖到另一座機器或指揮部'); } return ui(); }
     if (d.err) { sfx.no(); toast(d.err); return ui(); }
     const cost = d.path.length * A.railCost(); if (cost > s.coins) { sfx.no(); toast(`這條路要 ${cost} 金幣，還差 ${cost - s.coins}`); return ui(); }
     if (A.addLine(d.from, d.done, d.path, d.z)) { rec().lines++; sfx.rail(); view.sync(A); save(); } return ui();

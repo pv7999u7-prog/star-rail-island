@@ -87,6 +87,12 @@ async def flow(p): # 重現：採集站車多、煉鋼廠出貨車太慢
   await p.open(); await p.start('steel'); await p.ev('__g.s.day=8;__g.s.phase="free";__g.s.coins=9999'); await p.build('drill',7,9); await p.build('smelt',9,8); await p.drag((7,9),(7,8),(8,8),(9,8)); await p.drag((9,8),(10,8),(11,8),(11,7))
   await p.ev('(()=>{const s=__g.s;s.lines[0].cars=1;s.b[1].lv=2;s.b[2].lv=2;s.lines[1].path.length;for(let i=0;i<900;i++)__g.sim.step(.1)})()'); say('每分鐘 採',await p.ev('__g.sim.perMin(__g.s.b[1])'),'煉',await p.ev('__g.sim.perMin(__g.s.b[2])'),'出貨',await p.ev('__g.sim.haul(__g.s.lines[1])')); await p.tap(9,8); await p.w(300); await p.ok('說出是出貨卡車太慢','document.querySelector("#panel").textContent.includes("出去的卡車")'); await p.shot('flow_a'); await p.c('#panel [data-a=x]'); await p.tap(10,8); await p.w(300); await p.shot('flow_b'); await p.ok('路的面板說運不完','document.querySelector("#panel").textContent.includes("運不完")')
   n='(()=>{const a=__g.s.total.steel;for(let i=0;i<1200;i++)__g.sim.step(.1);return Math.round((__g.s.total.steel-a)/2)})()'; a=await p.ev(n); await p.ev('__g.s.lines[1].cars=2;__g.s.lines[0].cars=2'); b=await p.ev(n); say('實際每分鐘鋼材 加拖車前',a,'後',b)
+async def depot(p): # 重現：指揮部旁邊擠滿，兵工廠接不到燃料
+  await p.open(); await p.start('steel'); await p.ev('__g.s.day=8;__g.s.phase="free";__g.s.coins=9999;__g.s.stock={fuel:90,steel:90,plank:90};__g.setView(false)')
+  await p.build('arms',8,3); await p.build('depot',9,4); await p.drag((9,4),(8,4),(8,3)); await p.drag((8,3),(9,3),(9,4)); await p.ok('分站出貨和收貨兩條路','__g.s.lines.length==2&&__g.s.b.some(b=>b.k=="depot")')
+  await p.ev('__g.s.b.find(b=>b.k=="arms").inb.steel=8;for(let i=0;i<500;i++)__g.sim.step(.1)'); await p.ok('兵工廠拿到燃料、彈藥回倉庫','__g.s.stock.ammo>=6&&__g.s.stock.fuel<90'); await p.tap(9,4); await p.w(300); await p.shot('depot'); await p.c('#panel [data-a=x]')
+  await p.build('depot',4,5); await p.build('depot',4,7); await p.c('[data-k=depot]'); await p.ok('最多 3 座','document.querySelector("#toast").textContent.includes("最多 3 座")')
+  await p.tap(4,5); await p.c('#panel [data-a=del]'); await p.c('[data-y]'); await p.ok('可以拆','__g.s.b.filter(b=>b.k=="depot").length==2')
 async def net(b):
   A=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'甲'); B=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'乙')
   for p,r,args in((A,'steel',('missile','gun')),(B,'fuel',('tesla','fire'))): await p.open(); await p.start(r); await p.week(*args)
@@ -122,6 +128,6 @@ async def main():
   async with async_playwright() as pw:
     b=await (pw.webkit if PART=='safari' else pw.chromium).launch()
     if PART=='net': await net(b)
-    else: await {'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
+    else: await {'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'depot':depot,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
     await b.close(); say('完成')
 asyncio.run(main())

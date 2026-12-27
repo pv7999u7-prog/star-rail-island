@@ -60,4 +60,5 @@ export const ICON = {
   mine: S(`<path d="M2 41L17 12l10 14 6-8 13 23z" fill="#8d879c"/><path d="M17 12l6 9-6 3-5-2z" fill="#fff"/><path d="M27 41V32a5 5 0 0110 0v9z" fill="#2a2530"/><path d="M10 41l3-8 4 8z" fill="#8fe3ff"/><path d="M17 41l2-5 3 5z" fill="#ffb066"/>`),
   forest: S(`<path d="M13 5L3 25h6L3 37h20l-6-12h6zM35 10l-9 17h5l-6 12h20l-6-12h5z" fill="#3a8162"/><path d="M11 37h5v6h-5zM33 39h5v5h-5z" fill="#8d5a30"/>`),
   port: S(`<path d="M2 35c5-4 8-4 12 0s8 4 12 0 8-4 12 0 6 3 8 1v8H2z" fill="#59bde0"/><path d="M7 32l4-9h27l-4 9z" fill="#d9583f"/><rect x="14" y="15" width="9" height="8" fill="#e9b93c"/><rect x="24" y="11" width="9" height="12" fill="#4fa35a"/>`),
+  depot: S(`<path d="M5 41V20L24 9l19 11v21z" fill="#6f7d4a"/><path d="M3 21L24 8l21 13" fill="none" stroke="#4d5933" stroke-width="4"/><rect x="13" y="24" width="22" height="17" fill="#3b3f63"/><rect x="15" y="31" width="9" height="10" fill="#d99a4e"/><rect x="25" y="33" width="8" height="8" fill="#c3cede"/><path d="M36 13V3l8 3-8 3" fill="#d9583f"/>`),
 };

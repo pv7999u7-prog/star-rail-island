@@ -71,6 +71,7 @@ export const KINDS = {
   drill:  { name: '採集站', cost: 20, desc: '蓋在原料上，自動採收', day: 1, time: 3 },
   smelt:  { name: '煉鋼廠', on: ['base', 'mine', 'port'], role: 'steel', cost: 40, desc: '1 份礦石做 1 份鋼材', day: 1, stage: 'chal', time: 3, in: { ore: 1 }, out: 'steel' },
   refine: { name: '煉油廠', on: ['base', 'mine', 'port'], role: 'fuel', cost: 40, desc: '1 份原油做 1 桶燃料', day: 1, stage: 'chal', time: 3, in: { oil: 1 }, out: 'fuel' },
+  depot:  { name: '倉庫分站', cost: 80, max: 3, desc: '和指揮部共用倉庫，蓋在工廠旁邊收貨、出貨', day: 4 },
   lab:    { name: '研究所', on: ['base'], cost: 60, desc: '研發新武器和強化，會用掉倉庫的資源', day: 2 },
   mess:   { name: '軍糧廠', on: ['farm', 'port'], cost: 60, desc: '2 份小麥做 1 份軍糧', day: 1, time: 4, in: { grain: 2 }, out: 'ration' },
   fab:    { name: '晶片廠', on: ['mine'], cost: 120, desc: '1 份水晶加 1 份基地資源，做 1 片晶片', day: 1, time: 6, in: { crystal: 1 }, out: 'chip' },
@@ -189,6 +190,7 @@ export function autoPlace(list, sim) {
   } return out;
 }
 
+export const isHq = b => b.k === 'hq' || b.k === 'depot';
 export class Sim {
   constructor(s, on = () => {}) { this.s = s; this.on = on; this.land = s.front ? 'front' : s.land || 'base'; this.L = LANDS[this.land]; this.map = s.map || this.L?.map || BASE_MAP; this.subs = []; this.index();
     if (this.land === 'base') this.subs = (s.lands || []).map(l => this.sub(l)); }
@@ -217,11 +219,11 @@ export class Sim {
   has(p) { return this.s.perks.includes(p); }
   ev() { return EVENTS[dow(this.s.day) - 1]; }
   railCost() { return 2; }
-  outOf(b, to) { return b.k === 'drill' ? this.raw(b.x, b.y) : b.k === 'hq' ? this.supply(to) : KINDS[b.k]?.out || null; }
+  outOf(b, to) { return b.k === 'drill' ? this.raw(b.x, b.y) : isHq(b) ? this.supply(to) : KINDS[b.k]?.out || null; }
   need(k) { const d = KINDS[k]; return k === 'fab' ? { crystal: 1, [ROLES[this.s.role].P]: 1 } : d.in; } // 晶片廠要用自己基地的資源
-  supply(to) { const n = to && to.k !== 'hq' && this.need(to.k), R = ROLES[this.s.role]; return !n ? null : n[R.Q] ? R.Q : to.k === 'fab' ? R.P : null; }
+  supply(to) { const n = to && !isHq(to) && this.need(to.k), R = ROLES[this.s.role]; return !n ? null : n[R.Q] ? R.Q : to.k === 'fab' ? R.P : null; }
   itemOf(l) { return this.outOf(this.byId.get(l.from), this.byId.get(l.to)); }
-  accepts(b, item) { return b.k === 'hq' || !!this.need(b.k)?.[item]; }
+  accepts(b, item) { return isHq(b) || !!this.need(b.k)?.[item]; }
   speed() { return 2 * (this.has('speed') ? 1.25 : 1) * (this.ev().train || 1); }
   cap(l) { return 2 + (l.cars || 0) * 2 + (this.has('cap') ? 1 : 0); }
   time(b) {
@@ -250,7 +252,7 @@ export class Sim {
     const raw = this.raw(x, y); return k === 'drill' ? !!raw : !raw;
   }
   short(k) { // 還缺什麼（金幣或倉庫資源），不缺回傳空字串
-    const d = KINDS[k] || PROPS[k], s = this.s; if (this.stored(k)) return ''; if (s.coins < d.cost) return `還差 ${d.cost - s.coins} 枚金幣`;
+    const d = KINDS[k] || PROPS[k], s = this.s; if (this.stored(k)) return ''; if (d.max && s.b.filter(b => b.k === k).length >= d.max) return `每塊土地最多 ${d.max} 座${d.name}`; if (s.coins < d.cost) return `還差 ${d.cost - s.coins} 枚金幣`;
     for (const i in d.res) if ((s.stock[i] || 0) < d.res[i]) return `倉庫還差 ${d.res[i] - (s.stock[i] || 0)} 份${ITEMS[i].name}，先運到指揮部`;
     return '';
   }
@@ -350,12 +352,12 @@ export class Sim {
       cars: 0, paid: cost, pos: 0, dir: 1, load: 0, wait: 0 };
     this.s.lines.push(l); this.index(); return l;
   }
-  room(l) { const to = this.byId.get(l.to); return to.k === 'hq' || (to.inb[this.itemOf(l)] || 0) < BUF; }
+  room(l) { const to = this.byId.get(l.to); return isHq(to) || (to.inb[this.itemOf(l)] || 0) < BUF; }
   // ── 時間 ──
   step(dt) {
     const s = this.s; if (!this.main) s.t += dt;
     for (const b of s.b) {
-      if (b.k === 'hq') continue;
+      if (isHq(b)) continue;
       const d = KINDS[b.k]; b.busy = false; if (b.k === 'lab') { if (s.lab) { b.busy = true; s.lab.left -= dt; if (s.lab.left <= 0) { const id = s.lab.id; s.lab = null; s.tech[id] = (s.tech[id] || 0) + 1; this.on('tech', id); } } continue; }
       if (b.out >= BUF) continue;
       const need = this.need(b.k); if (need && b.p === 0) {
@@ -371,7 +373,7 @@ export class Sim {
       const len = l.path.length + 1;
       if (l.wait > 0) { l.wait -= dt; continue; }
       if (l.dir === 1 && l.pos === 0 && !l.load) {
-        const f = this.byId.get(l.from), hq = f.k === 'hq', item = this.itemOf(l), to = hq && this.byId.get(l.to);
+        const f = this.byId.get(l.from), hq = isHq(f), item = this.itemOf(l), to = hq && this.byId.get(l.to);
         const n = Math.min(hq ? Math.min(s.stock[item] || 0, Math.max(0, BUF - (to.inb[item] || 0))) : f.out, this.cap(l));
         if (!n) continue;
         // 同一座工廠接好幾條路時輪流載，太久沒載到的先載
@@ -382,7 +384,7 @@ export class Sim {
       l.pos += l.dir * v * dt;
       if (l.pos >= len) {
         l.pos = len; const to = this.byId.get(l.to), item = this.itemOf(l);
-        if (to.k === 'hq') { this.deliver(item, l.load); l.load = 0; }
+        if (isHq(to)) { this.deliver(item, l.load); l.load = 0; }
         else { const n = Math.min(l.load, BUF - (to.inb[item] || 0)); to.inb[item] = (to.inb[item] || 0) + n; l.load -= n; }
         if (l.load <= 0) { l.dir = -1; l.wait = .3; }
       } else if (l.pos <= 0) { l.pos = 0; l.dir = 1; }
