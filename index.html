@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>星空鐵道島</title>
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="sky"></div>
@@ -18,6 +18,7 @@
   <div class="plate"><b id="day"></b><span id="ev"></span></div>
   <div class="chip" id="coin"><i data-i="coin"></i><b id="coins">0</b></div>
   <div class="chip" id="clock"><b id="left">12:00</b></div>
+  <button id="b-help" class="chip">說明</button>
   <button id="b-snd" class="chip" aria-label="聲音">聲音開</button>
   <button id="b-end" class="chip">收班</button>
 </header>
@@ -38,6 +39,6 @@
 <script>
 window.addEventListener('error',function(e){var b=document.getElementById('boot');if(b)b.textContent='載入失敗：'+(e.message||'請重新整理');});
 </script>
-<script type="module" src="game.js?v=1"></script>
+<script type="module" src="game.js?v=3"></script>
 </body>
 </html>

@@ -25,10 +25,10 @@ export const ITEMS = {
 const RAW = { w: 'wheat', b: 'berry', t: 'wood' };
 export const KINDS = {
   farm:   { name: '採集站', cost: 20, desc: '放在小麥、莓果或樹林上，自動採收', day: 1, time: 3 },
-  mill:   { name: '磨坊',   cost: 40, desc: '1 小麥 → 1 麵粉', day: 1, stage: 'chal', time: 4, in: { wheat: 1 }, out: 'flour' },
-  jampot: { name: '果醬鍋', cost: 40, desc: '2 莓果 → 1 果醬', day: 2, time: 4, in: { berry: 2 }, out: 'jam' },
-  bakery: { name: '烘焙坊', cost: 80, desc: '1 麵粉＋1 果醬 → 1 果醬麵包', day: 3, time: 5, in: { flour: 1, jam: 1 }, out: 'bread' },
-  wood:   { name: '木工坊', cost: 40, desc: '2 木材 → 1 木箱', day: 4, time: 4, in: { wood: 2 }, out: 'box' },
+  mill:   { name: '磨坊',   cost: 40, desc: '1 份小麥做 1 包麵粉', day: 1, stage: 'chal', time: 4, in: { wheat: 1 }, out: 'flour' },
+  jampot: { name: '果醬鍋', cost: 40, desc: '2 份莓果做 1 罐果醬', day: 2, time: 4, in: { berry: 2 }, out: 'jam' },
+  bakery: { name: '烘焙坊', cost: 80, desc: '1 包麵粉加 1 罐果醬，做 1 個果醬麵包', day: 3, time: 5, in: { flour: 1, jam: 1 }, out: 'bread' },
+  wood:   { name: '木工坊', cost: 40, desc: '2 份木材做 1 個木箱', day: 4, time: 4, in: { wood: 2 }, out: 'box' },
 };
 export const DECOS = {
   tree: { name: '櫻花樹', cost: 15 }, flower: { name: '花圃', cost: 10 },
@@ -54,20 +54,20 @@ export const EVENTS = [
 ];
 export const DAYS = [
   null,
-  { main: { title: '第一班車', text: '把小麥送進車站', need: { wheat: 10 }, coins: 60 },
-    chal: { title: '麵粉急件', text: '蓋一座磨坊，把小麥磨成麵粉再送到車站', type: 'count',
+  { main: { title: '第一班車', text: '把 10 份小麥送到車站', need: { wheat: 10 }, coins: 60 },
+    chal: { title: '麵粉急件', text: '小麥先送到磨坊磨成麵粉，再把麵粉送到車站', type: 'count',
       tiers: [{ need: { flour: 20 }, coins: 50 }, { need: { flour: 32 }, coins: 60 }, { need: { flour: 45 }, coins: 70 }] } },
-  { main: { title: '甜甜的味道', text: '蓋一座果醬鍋，送出果醬', need: { jam: 20 }, coins: 70 },
-    chal: { title: '省鐵軌大賽', text: '全島鐵軌不超過上限時，送到的貨才算數', type: 'rail',
+  { main: { title: '甜甜的味道', text: '莓果先送到果醬鍋煮成果醬，再送到車站', need: { jam: 20 }, coins: 70 },
+    chal: { title: '省鐵軌大賽', text: '全島鐵軌要在上限以內，送到的貨才算。太多就拆掉一些', type: 'rail',
       tiers: [{ need: { flour: 14, jam: 14 }, limit: 26, coins: 60 }, { need: { flour: 17, jam: 17 }, limit: 19, coins: 70 }, { need: { flour: 20, jam: 20 }, limit: 14, coins: 80 }] } },
-  { main: { title: '果醬麵包開賣', text: '把麵粉和果醬都送進烘焙坊', need: { bread: 18 }, coins: 100 },
-    chal: { title: '尖峰時刻', text: '在任意 2 分鐘內送達這麼多麵包', type: 'rate',
+  { main: { title: '果醬麵包開賣', text: '麵粉和果醬都送到烘焙坊，做好麵包再送到車站', need: { bread: 18 }, coins: 100 },
+    chal: { title: '尖峰時刻', text: '2 分鐘內送到這麼多麵包。沒趕上不會輸，可以一直試', type: 'rate',
       tiers: [{ need: { bread: 9 }, coins: 80 }, { need: { bread: 14 }, coins: 90 }, { need: { bread: 20 }, coins: 100 }] } },
-  { main: { title: '森林的木箱', text: '蓋一座木工坊，送出木箱', need: { box: 25 }, coins: 100 },
-    chal: { title: '野餐禮盒', text: '三種貨一起備齊', type: 'count',
+  { main: { title: '森林的木箱', text: '木材先送到木工坊做成木箱，再送到車站', need: { box: 25 }, coins: 100 },
+    chal: { title: '野餐禮盒', text: '三種貨都送到車站，數量都要夠', type: 'count',
       tiers: [{ need: { jam: 10, box: 16, bread: 16 }, coins: 90 }, { need: { jam: 15, box: 24, bread: 24 }, coins: 100 }, { need: { jam: 22, box: 34, bread: 34 }, coins: 110 }] } },
   { main: { title: '銀河列車補給', text: '把銀河列車裝滿，再通過測試就能發車', need: { flour: 20, box: 30, bread: 32 }, coins: 150 },
-    chal: { title: '發車測試', text: '在任意 2 分鐘內三種貨都送達，通過就發車', type: 'rate',
+    chal: { title: '發車測試', text: '2 分鐘內三種貨都送夠，就能發車。可以一直試', type: 'rate',
       tiers: [{ need: { flour: 5, box: 5, bread: 6 }, coins: 100 }, { need: { flour: 8, box: 8, bread: 9 }, coins: 110 }, { need: { flour: 10, box: 10, bread: 13 }, coins: 120 }] } },
 ];
 export const LAST_DAY = 5, NIGHT_SEC = 150, RATE_WIN = 120, BUF = 8;

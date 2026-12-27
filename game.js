@@ -1,7 +1,7 @@
 // 星空鐵道島：操作、每日流程、存檔、家長專區
-import { Sim, newState, W, H, ITEMS, KINDS, DECOS, PERKS, EVENTS, DAYS, LAST_DAY, BUF, terrain, rawAt, key } from './sim.js?v=1';
-import { View } from './view.js?v=1';
-import { ICON, kindIcon } from './icons.js?v=1';
+import { Sim, newState, W, H, ITEMS, KINDS, DECOS, PERKS, EVENTS, DAYS, LAST_DAY, BUF, terrain, rawAt, key } from './sim.js?v=3';
+import { View } from './view.js?v=3';
+import { ICON, kindIcon } from './icons.js?v=3';
 const $ = q => document.querySelector(q), ic = k => `<span class="ic">${ICON[k]}</span>`, kic = k => `<span class="ic">${KINDS[k] ? kindIcon(k) : ICON[k]}</span>`;
 const Q = new URLSearchParams(location.search), FAST = Q.has('test') ? +(Q.get('test') || 1) : 1;
 document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = ICON[e.dataset.i]; });
@@ -29,7 +29,7 @@ function closeModal() { modalOpen = false; $('#modal').hidden = true; }
 const ask = (title, text, yes, fn, back = closeModal) => modal(`<h2>${title}</h2><p>${text}</p><div class="row"><button class="btn sub" data-n>先不要</button><button class="btn" data-y>${yes}</button></div>`, { '[data-n]': back, '[data-y]': () => { closeModal(); fn(); } });
 
 // ── 存檔與每日紀錄 ──
-const rec = () => { let r = s.log.find(l => l.date === s.date); if (!r) s.log.push(r = { date: s.date, day: s.day, sec: 0, built: 0, lines: 0, orders: 0, hints: 0, face: 0 }); return r; };
+const rec = () => { let r = s.log.find(l => l.date === s.date && l.day === s.day); if (!r) s.log.push(r = { date: s.date, day: s.day, sec: 0, built: 0, lines: 0, orders: 0, hints: 0, face: 0 }); return r; };
 function save() { if (slot && !frozen) put(SAVE(slot), s); }
 addEventListener('pagehide', save);
 addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (playing && gap(s.date, today()) > 0) enter(slot); });
@@ -41,12 +41,12 @@ const onSim = (t, d) => {
 };
 function load(n) { slot = n; s = get(SAVE(n), null); if (!s || s.v !== 1) s = newState(); sim = new Sim(s, onSim); view.clear(); view.sync(sim); }
 
-function enter(n) {
-  save(); playing = false; frozen = false; closeModal(); cancelTool(); select(null); load(n); const t = today(), first = !s.date, nights = first ? 0 : gap(s.date, t);
+function enter(n, skip) {
+  save(); playing = false; frozen = false; closeModal(); cancelTool(); select(null); load(n); const t = today(), first = !s.date, nights = skip ? 1 : first ? 0 : gap(s.date, t);
   let got = null;
   if (nights > 0) { got = sim.offline(nights); if (s.phase === 'free' && !s.bp && !s.launched) sim.nextDay(); s.date = t; s.active = 0; s.closed = false; s.bonus = 0; }
   if (first) s.date = t;
-  playing = true; warned = false; hintOn = false; rec(); save(); view.sync(sim); view.night(false); document.body.classList.remove('night');
+  playing = true; warned = false; hintOn = true; rec(); save(); view.sync(sim); view.night(false); document.body.classList.remove('night');
   $('#title').hidden = true; for (const q of ['#top', '#bar', '#order']) $(q).hidden = false; bar(); ui(); layout();
   if (s.closed) return closed();
   if (got) return harvest(got); flow();
@@ -65,9 +65,31 @@ function flow() {
   const o = sim.order(), k = s.day + s.phase;
   if (s.phase === 'main' && s.seen !== k) {
     s.seen = k; const nk = Object.keys(KINDS).find(x => KINDS[x].day === s.day && s.day > 1), e = EVENTS[s.day];
-    modal(`<h2>第 ${s.day} 天・${e.name}</h2><p>${e.desc}</p>${nk ? `<div class="next">${kic(nk)}<div><b>新機器：${KINDS[nk].name}</b><br>${KINDS[nk].desc}</div></div>` : ''}<p><b>今天的訂單：${o.title}</b><br>${o.text}</p><div class="goods">${Object.entries(o.need).map(([i, n]) => `<div>${ic(i)}${n}</div>`).join('')}</div><button class="btn">開工</button>`, { button: () => { closeModal(); sfx.horn(); ui(); } });
+    modal(`<h2>第 ${s.day} 天・${e.name}</h2><p>${e.desc}</p>${nk ? `<div class="next">${kic(nk)}<div><b>新機器：${KINDS[nk].name}</b><br>${KINDS[nk].desc}</div></div>` : ''}<p><b>今天的訂單：${o.title}</b><br>${o.text}</p><div class="goods">${Object.entries(o.need).map(([i, n]) => `<div>${ic(i)}${n}</div>`).join('')}</div>${flowOf(Object.keys(o.need))}<button class="btn" data-go>開工</button>`, { '[data-go]': () => { closeModal(); sfx.horn(); ui(); } });
+  } else if (s.phase === 'chal' && s.seen !== k) {
+    s.seen = k; modal(`<h2>挑戰單：${o.title}</h2><p>${o.text}</p><div class="goods">${Object.entries(o.need).map(([i, n]) => `<div>${ic(i)}${n}</div>`).join('')}</div>${o.limit ? `<p><b>鐵軌最多 ${o.limit} 格，現在有 ${sim.railCount()} 格</b></p>` : ''}${flowOf(Object.keys(o.need))}<button class="btn" data-go>開始挑戰</button>`, { '[data-go]': () => { closeModal(); ui(); } });
   }
 }
+// 配方列（row）和做法列（flowOf）；做法的一列就是一條鐵路
+const chip = (i, n) => `<span>${ic(i)}${n ? n + ' ' : ''}${ITEMS[i].name}</span>`;
+const row = k => { const d = KINDS[k]; return `<div>${Object.entries(d.in).map(([i, n]) => chip(i, n)).join('＋')}<b>→</b><span>${kic(k)}${d.name}</span><b>→</b>${chip(d.out, 1)}</div>`; };
+function flowOf(items) {
+  const rails = [], recipes = [], from = i => { const mk = Object.keys(KINDS).find(k => KINDS[k].out === i); return mk ? `<span>${kic(mk)}${KINDS[mk].name}</span>` : `<span>${kic('farm')}${ITEMS[i].name}採集站</span>`; };
+  const add = (i, to) => { const mk = Object.keys(KINDS).find(k => KINDS[k].out === i); if (mk) { for (const n of Object.keys(KINDS[mk].in)) add(n, `<span>${kic(mk)}${KINDS[mk].name}</span>`); if (!recipes.includes(KINDS[mk].desc)) recipes.push(KINDS[mk].desc); }
+    const h = `<div>${from(i)}<b>→</b>${chip(i)}<b>→</b>${to}</div>`; if (!rails.includes(h)) rails.push(h); };
+  items.forEach(i => add(i, `<span>${ic('rail')}車站</span>`));
+  return `<p class="note"><b>要鋪 ${rails.length} 條鐵路</b>，一列就是一條。手指按住左邊的機器，拖到右邊再放開。</p><div class="flow">${rails.join('')}</div>${recipes.length ? `<p class="note">${recipes.join('；')}</p>` : ''}`;
+}
+function help() {
+  modal(`<h2>怎麼玩</h2><div class="help"><h3>目標</h3><p>把訂單要的貨送到車站。左邊的卡片會寫要送什麼、還差多少。</p>
+  <h3>蓋機器</h3><p>點下面的機器，再點島上的格子，按「蓋在這裡」。採集站只能蓋在小麥、莓果或樹林上，其他機器蓋在空草地。</p>
+  <h3>鋪鐵路</h3><p>手指按住一座機器，一路拖到另一座機器或車站再放開。火車會自己來回載貨。直接接到車站的小麥，不會變成麵粉。</p>
+  <h3>配方</h3><div class="flow">${Object.keys(KINDS).filter(k => KINDS[k].in).map(row).join('')}</div>
+  <h3>機器上面冒出圖示</h3><p>圖示在閃：機器缺這種原料。圖示不閃：做好的貨堆滿了，要鋪鐵路運走。點機器可以看原因。</p>
+  <h3>想要更快</h3><p>點機器可以升級，點鐵路可以加車廂，也可以多蓋一座採集站。</p>
+  <h3>蓋錯了</h3><p>點它，再按「拆除」，金幣全部退還。</p></div><button class="btn" data-go>知道了</button>`, { '[data-go]': () => { closeModal(); ui(); } });
+}
+$('#b-help').onclick = () => { sfx.tap(); if (playing && !modalOpen) help(); };
 function pickTier() {
   const c = DAYS[s.day].chal;
   modal(`<h2>訂單完成！</h2><p>接著選一張挑戰單：<b>${c.title}</b><br>${c.text}。三種都能拿藍圖，想換也可以再選。</p><div class="pick">${c.tiers.map((t, i) => `<button data-t="${i}"><span class="stars">${ic('star').repeat(i + 1)}</span><span class="mini">${Object.entries(t.need).map(([k, n]) => `<span>${ic(k)}${n}</span>`).join('')}</span>${t.limit ? `<small>鐵軌最多 ${t.limit} 格</small>` : ''}<span class="mini"><span>${ic('coin')}${t.coins}</span></span></button>`).join('')}</div><button class="btn sub" data-l>先逛逛，等等再選</button>`,
@@ -85,20 +107,21 @@ function launch() {
     modal(`<h2>銀河列車出發了！</h2><p>站長，草原島完成了。你一共送出 <b>${n}</b> 箱貨，拿到 <b>${st}</b> 顆星。</p><div class="goods"><div>${ic('star')}${st}</div><div>${ic('coin')}${s.coins}</div></div><p>之後可以自由建造，把島改成你喜歡的樣子。</p><button class="btn">繼續建造</button>`, { button: () => { closeModal(); bar(); ui(); layout(); } }); });
 }
 // ── 收班 ──
-const limit = () => (get('star-rail-limit', 12) + (s.bonus || 0)) * 60;
-function endDay() { if (s.phase === 'free' || s.launched) return closed(true); ask('要收班了嗎？', '訂單還沒完成，火車今晚會繼續送貨，明天可以接著做。今天就不能再玩了。', '收班', () => closed(true)); }
+const LIM = 'star-rail-limit2', free = () => !get(LIM, 0); // 0＝不限時間（試玩預設）
+const limit = () => free() ? Infinity : (get(LIM, 0) + (s.bonus || 0)) * 60;
+function endDay() { if (s.phase === 'free' || s.launched) return closed(true); ask('要收班了嗎？', '訂單還沒完成。火車會跑一個晚上，之後再接著做同一張訂單。' + (free() ? '' : '今天就不能再玩了。'), '收班', () => closed(true)); }
 $('#b-end').onclick = () => { sfx.tap(); if (playing && !modalOpen) endDay(); };
 function closed(now) {
   if (now) { s.closed = true; save(); sfx.horn(); }
   select(null); cancelTool(); frozen = true; view.night(true); document.body.classList.add('night'); for (const q of ['#bar', '#order', '#tip']) $(q).hidden = true;
   const r = rec(), done = s.phase === 'free', nx = done && !s.launched && s.day < LAST_DAY ? s.day + 1 : 0, nk = nx && Object.keys(KINDS).find(x => KINDS[x].day === nx);
   const next = nx ? `<div class="next hide">${kic(nk)}<div><b>明天是「${EVENTS[nx].name}」</b><br>${EVENTS[nx].desc}<br>還會送來一台新機器，猜猜是什麼？</div></div>` : s.launched ? '' : `<div class="next">${ic('rail')}<div>訂單明天繼續。今晚先想想，路線要怎麼改？</div></div>`;
-  modal(`<h2>今天收班囉</h2><p>火車今晚會繼續跑，明天來看收成。</p>${next}<div id="ask">${r.face ? '<p>謝謝站長，明天見！</p>' : `<p>今天好玩嗎？</p><div class="row"><button class="btn sub" data-f="3">很好玩</button><button class="btn sub" data-f="2">還可以</button><button class="btn sub" data-f="1">不好玩</button></div>`}</div><button class="btn" data-x>回到標題</button>`,
-    { '[data-f]': e => { r.face = +e.dataset.f; put(SAVE(slot), s0()); $('#ask').innerHTML = '<p>謝謝站長，明天見！</p>'; }, '[data-x]': home });
+  modal(`<h2>今天收班囉</h2><p>火車今晚會繼續跑，明天來看收成。</p>${next}<div id="ask">${r.face ? '<p>謝謝站長，明天見！</p>' : `<p>今天好玩嗎？</p><div class="row"><button class="btn sub" data-f="3">很好玩</button><button class="btn sub" data-f="2">還可以</button><button class="btn sub" data-f="1">不好玩</button></div>`}</div>${free() ? '<button class="btn" data-next>馬上玩下一天</button><button class="btn sub" data-x>回到標題</button>' : '<button class="btn" data-x>回到標題</button>'}`,
+    { '[data-f]': e => { r.face = +e.dataset.f; put(SAVE(slot), s0()); $('#ask').innerHTML = '<p>謝謝站長，明天見！</p>'; }, '[data-x]': home, '[data-next]': () => enter(slot, true) });
   frozenState = JSON.stringify(s);
 }
 // 收班後畫面上的火車照跑，但不能把這段的金幣存進去
-let frozenState = null; const s0 = () => { const o = JSON.parse(frozenState); const r = o.log.find(l => l.date === o.date); if (r) r.face = rec().face; frozenState = JSON.stringify(o); return o; };
+let frozenState = null; const s0 = () => { const o = JSON.parse(frozenState); const r = o.log.find(l => l.date === o.date && l.day === o.day); if (r) r.face = rec().face; frozenState = JSON.stringify(o); return o; };
 function home() { save(); playing = false; frozen = false; slot = 0; closeModal(); select(null); cancelTool(); for (const q of ['#top', '#bar', '#order', '#tip', '#panel']) $(q).hidden = true; title(); }
 
 // ── 畫面資訊 ──
@@ -110,10 +133,10 @@ function barState() { const h = hint?.kind; $('#bar').querySelectorAll('button')
 let orderHtml = '';
 function ui() {
   if (!playing) return; $('#day').textContent = s.launched ? '自由建造' : `第 ${s.day} 天`; $('#ev').textContent = s.launched ? '' : EVENTS[s.day].name; $('#coins').textContent = s.coins;
-  const left = Math.max(0, limit() - s.active); $('#left').textContent = `剩 ${left / 60 | 0}:${String(left % 60 | 0).padStart(2, '0')}`; $('#clock').classList.toggle('low', left < 120);
+  $('#clock').hidden = free(); const left = free() ? 0 : Math.max(0, limit() - s.active); $('#left').textContent = `剩 ${left / 60 | 0}:${String(left % 60 | 0).padStart(2, '0')}`; $('#clock').classList.toggle('low', left < 120);
   const o = sim.order(), p = sim.progress(o); let h;
   if (o) { const rc = sim.railCount();
-    h = `<h2>${o.title}</h2><p>${o.text}</p>${Object.entries(o.need).map(([i, n]) => { const v = Math.min(n, p[i] || 0); return `<div class="need">${ic(i)}<span>${ITEMS[i].name}</span><em>${v}/${n}</em><div class="meter"><u style="width:${v / n * 100}%"></u></div></div>`; }).join('')}${o.type === 'rail' ? `<div class="limit ${rc > o.limit ? 'bad' : ''}">${ic('rail')}鐵軌 ${rc}/${o.limit}${rc > o.limit ? '，太多了' : ''}</div>` : ''}${o.type === 'rate' ? '<div class="limit">只算最近 2 分鐘送達的</div>' : ''}${s.day > 1 || s.phase !== 'main' ? `<button class="sub" data-a="hint">${hintOn ? '收起提示' : '給我提示'}</button>` : ''}${s.phase === 'chal' ? '<button class="sub" data-a="pick">換一張挑戰</button>' : ''}`;
+    h = `<h2>${o.title}</h2><p>${o.text}</p>${Object.entries(o.need).map(([i, n]) => { const v = Math.min(n, p[i] || 0); return `<div class="need">${ic(i)}<span>${ITEMS[i].name}</span><em>${v}/${n}</em><div class="meter"><u style="width:${v / n * 100}%"></u></div></div>`; }).join('')}${o.type === 'rail' ? `<div class="limit ${rc > o.limit ? 'bad' : ''}">${ic('rail')}鐵軌 ${rc}/${o.limit}${rc > o.limit ? '，太多了' : ''}</div>` : ''}${o.type === 'rate' ? '<div class="limit">只算最近 2 分鐘送達的</div>' : ''}${s.day > 1 || s.phase !== 'main' ? `<button class="sub" data-a="hint">${hintOn ? '關掉提示' : '打開提示'}</button>` : ''}${s.phase === 'chal' ? '<button class="sub" data-a="pick">換一張挑戰</button>' : ''}`;
   } else if (s.phase === 'pick' && !s.launched) h = '<h2>訂單完成</h2><p>準備好了就選一張挑戰單。</p><button data-a="pick">選挑戰</button>';
   else h = `<h2>${s.launched ? '自由建造' : '今天的訂單都完成了'}</h2><p>可以升級機器、佈置小島，或調整路線讓今晚收成更多。</p><button data-a="end">收班</button>`;
   if (h !== orderHtml) { orderHtml = h; $('#order').innerHTML = h; }
@@ -122,7 +145,7 @@ function ui() {
 $('#order').addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a || modalOpen) return; sfx.tap(); if (a === 'hint') { hintOn = !hintOn; if (hintOn) rec().hints++; ui(); } if (a === 'pick') pickTier(); if (a === 'end') endDay(); });
 
 // 找出訂單還缺哪一步（新手引導和提示共用）
-let hint = null;
+let hint = null, stuck = 0, progKey = '';
 function missing(item, to) {
   const mk = Object.keys(KINDS).find(k => KINDS[k].out === item), src = s.b.filter(b => b.k !== 'station' && sim.outOf(b) === item);
   if (!src.length) {
@@ -137,7 +160,7 @@ function missing(item, to) {
 }
 function findHint() {
   const o = sim.order(), was = hint?.text; hint = null; const auto = s.day === 1 && s.phase === 'main';
-  if (o && (auto || hintOn)) { for (const i in o.need) if ((hint = missing(i, s.b[0]))) break;
+  if (o && (auto || hintOn || stuck > 25)) { for (const i in o.need) if ((hint = missing(i, s.b[0]))) break;
     if (!hint) { const rc = sim.railCount(); hint = { text: o.type === 'rail' && rc > o.limit ? `鐵軌多了 ${rc - o.limit} 格。點用不到的鐵路，把它拆掉（金幣全退）` : o.type === 'rate' ? '想更快：升級機器、加車廂，或多蓋一座採集站' : '路線接好了，等火車把貨送到車站' }; } }
   $('#tip').hidden = !hint || modalOpen || !!drag || !!ghost || !$('#panel').hidden && innerWidth < 1000; if (hint && was !== hint.text) $('#tip').textContent = hint.text; else if (hint) $('#tip').textContent = hint.text;
   let g = null; if (hint?.link && !drag) { const [a, b] = hint.link; let best = null; for (const c of sim.cells(b)) { const r = sim.extend(a, [], c[0], c[1], 30); if (r?.done && (!best || r.path.length < best.path.length)) best = r; } if (best) g = [[a.x, a.y], ...best.path, best.z]; }
@@ -159,12 +182,16 @@ $('#ok-y').onclick = () => { if (!ghost) return; const k = tool, [x, y] = ghost,
 // ── 選取與升級 ──
 function select(o) { sel = o; view.select(o && !o.path ? { x: o.x + (o.k === 'station' ? .5 : 0), y: o.y + (o.k === 'station' ? .5 : 0), s: o.k === 'station' ? 1.9 : 1 } : null); view.path(o?.path || null); $('#panel').hidden = !o; panelHtml = ''; if (o) panel(); if (playing) findHint(); }
 let panelHtml = '';
+function lack(b) { // 說清楚缺什麼、要從哪裡接過來
+  const need = Object.keys(KINDS[b.k].in || {}).filter(i => !s.lines.some(l => l.to === b.id && sim.outOf(sim.byId.get(l.from)) === i));
+  return need.map(i => { const mk = Object.keys(KINDS).find(k => KINDS[k].out === i) || 'farm'; return `<p class="warn">缺${ITEMS[i].name}！從${ITEMS[i].name}的${KINDS[mk].name}拖一條鐵路到這裡。</p>`; }).join('');
+}
 function panel() {
   const o = sel; let h = '<button class="x" data-a="x" aria-label="關閉">×</button>';
   if (o.path) { const f = sim.byId.get(o.from), t = sim.byId.get(o.to), c = sim.carCost(o); h += `<h3>${KINDS[f.k].name} → ${t.k === 'station' ? '車站' : KINDS[t.k].name}</h3><p>${o.path.length} 格，一趟載 ${sim.cap(o)} 箱${ITEMS[sim.outOf(f)].name}</p>${c ? `<button class="btn" data-a="car">加車廂　${c} 金幣</button>` : '<p>車廂已加滿</p>'}`; }
   else if (o.k === 'station') h += `<h3>車站</h3><p>什麼貨都收，送到就有金幣。</p><div class="stock">${Object.entries(s.total).map(([i, n]) => `<span>${ic(i)}${n}</span>`).join('')}</div>`;
   else if (DECOS[o.k]) h += `<h3>${DECOS[o.k].name}</h3>`;
-  else { const d = KINDS[o.k], c = sim.upgradeCost(o), out = sim.outOf(o); h += `<h3>${d.name}　${o.lv + 1} 級</h3><p>${o.k === 'farm' ? '採收' + ITEMS[out].name : d.desc}<br>每 ${sim.time(o).toFixed(1)} 秒做 1 個</p><div class="stock">${Object.keys(d.in || {}).map(i => `<span>${ic(i)}${o.inb[i] || 0}/${BUF}</span>`).join('')}${d.in ? '→' : ''}<span>${ic(out)}${o.out}/${BUF}</span></div>${o.out >= BUF ? '<p>塞滿了，快把貨運走。</p>' : ''}${c ? `<button class="btn" data-a="up">升級加快　${c} 金幣</button>` : '<p>已升到最高級</p>'}`; }
+  else { const d = KINDS[o.k], c = sim.upgradeCost(o), out = sim.outOf(o); h += `<h3>${d.name}　${o.lv + 1} 級</h3><p>${o.k === 'farm' ? '採收' + ITEMS[out].name : d.desc}<br>每 ${sim.time(o).toFixed(1)} 秒做 1 個</p><div class="stock">${Object.keys(d.in || {}).map(i => `<span>${ic(i)}${o.inb[i] || 0}/${BUF}</span>`).join('')}${d.in ? '→' : ''}<span>${ic(out)}${o.out}/${BUF}</span></div>${lack(o)}${o.out >= BUF ? '<p class="warn">塞滿了，快把貨運走。</p>' : ''}${c ? `<button class="btn" data-a="up">升級加快　${c} 金幣</button>` : '<p>已升到最高級</p>'}`; }
   if (o.k !== 'station') h += `<button class="btn sub" data-a="del">拆除，退 ${sim.refund(o)} 金幣</button>`;
   if (h !== panelHtml) { panelHtml = h; $('#panel').innerHTML = h; }
 }
@@ -219,16 +246,16 @@ $('#b-parent').onclick = () => { sfx.tap(); const pin = get('star-rail-pin', nul
   modal(`<h2>家長專區</h2><p>${pin ? '請輸入 4 位數密碼' : '第一次使用，請設定 4 位數密碼'}</p><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="密碼"><div class="row"><button class="btn sub" data-n>返回</button><button class="btn" data-y>確定</button></div>`,
     { '[data-n]': closeModal, '[data-y]': () => { const v = $('#pin').value; if (!/^\d{4}$/.test(v)) return toast('請輸入 4 個數字'); if (pin && v !== pin) return toast('密碼不對'); if (!pin) put('star-rail-pin', v); parent(); } }); };
 function parent() {
-  const lim = get('star-rail-limit', 12), F = ['—', '不好玩', '還可以', '很好玩'];
+  const lim = get(LIM, 0), F = ['—', '不好玩', '還可以', '很好玩'];
   const rows = [1, 2].map(n => { const x = get(SAVE(n), null); return `<h3>${n} 號島</h3>${x?.log?.length ? `<table><tr><th>日期</th><th>關卡</th><th>分鐘</th><th>蓋</th><th>鋪路</th><th>訂單</th><th>提示</th><th>感想</th></tr>${x.log.map(l => `<tr><td>${l.date.slice(5)}</td><td>第${l.day}天</td><td>${(l.sec / 60).toFixed(1)}</td><td>${l.built}</td><td>${l.lines}</td><td>${l.orders}</td><td>${l.hints}</td><td>${F[l.face]}</td></tr>`).join('')}</table><div class="row"><button class="btn sub" data-more="${n}">今天多玩 5 分鐘</button><button class="btn sub" data-skip="${n}">跳到明天</button><button class="btn sub" data-reset="${n}">重新開始</button></div>` : '<p>還沒開始玩</p>'}`; }).join('');
-  modal(`<h2>家長專區</h2><p>每天可以玩幾分鐘</p><div class="row">${[10, 12, 15, 20].map(m => `<button class="btn ${m === lim ? '' : 'sub'}" data-m="${m}">${m}</button>`).join('')}</div>${rows}<button class="btn" data-x>完成</button>`, {
-    '[data-m]': e => { put('star-rail-limit', +e.dataset.m); parent(); }, '[data-x]': () => { closeModal(); title(); },
+  modal(`<h2>家長專區</h2><p>每天可以玩幾分鐘？選「不限」時，收班後可以馬上玩下一天</p><div class="row">${[0, 10, 12, 15, 20].map(m => `<button class="btn ${m === lim ? '' : 'sub'}" data-m="${m}">${m || '不限'}</button>`).join('')}</div>${rows}<button class="btn" data-x>完成</button>`, {
+    '[data-m]': e => { put(LIM, +e.dataset.m); parent(); }, '[data-x]': () => { closeModal(); title(); },
     '[data-more]': e => { const k = SAVE(e.dataset.more), x = get(k); x.bonus = (x.bonus || 0) + 5; x.closed = false; x.bonusDay = today(); put(k, x); toast('已加 5 分鐘'); },
-    '[data-skip]': e => { const k = SAVE(e.dataset.skip), x = get(k), d = new Date(Date.parse(today()) - 864e5).toISOString().slice(0, 10); const r = x.log.find(l => l.date === x.date); if (r) r.date = d; x.date = d; put(k, x); toast('下次進島就是新的一天'); },
+    '[data-skip]': e => { const k = SAVE(e.dataset.skip), x = get(k), d = new Date(Date.parse(today()) - 864e5).toISOString().slice(0, 10); const r = x.log.find(l => l.date === x.date && l.day === x.day); if (r) r.date = d; x.date = d; put(k, x); toast('下次進島就是新的一天'); },
     '[data-reset]': e => ask(`${e.dataset.reset} 號島要重新開始？`, '這座島的建築、金幣和紀錄都會刪除，不能復原。', '刪除並重來', () => { localStorage.removeItem(SAVE(e.dataset.reset)); parent(); }, parent) });
 }
-function layout() { const n = innerWidth <= 760 || innerHeight > innerWidth, t = !$('#title').hidden, sh = innerHeight < 520; view.resize(t ? { l: 20, r: 20, t: innerHeight * .2, b: 130 } : n ? { l: 8, r: 8, t: 270, b: 130 } : { l: sh ? 225 : 256, r: 14, t: 62, b: sh ? 84 : 118 }); }
-addEventListener('resize', layout);
+function layout() { const n = innerWidth <= 760 || innerHeight > innerWidth, t = !$('#title').hidden, sh = innerHeight < 520; view.resize(t ? { l: 20, r: 20, t: innerHeight * .2, b: 130 } : n ? { l: 8, r: 8, t: 270, b: 130 } : { l: $('#order').hidden ? (sh ? 225 : 256) : $('#order').offsetLeft + $('#order').offsetWidth + 12, r: Math.max(14, parseFloat(getComputedStyle($('#top')).right) || 0), t: 62, b: sh ? 84 : 118 }); }
+addEventListener('resize', layout); new ResizeObserver(layout).observe($('#cv')); // 手機轉向、網址列收合時畫面才不會變形
 
 // ── 主迴圈 ──
 let last = performance.now(), uiT = 0, acc = 0;
@@ -241,6 +268,7 @@ function loop(now) {
     if (left <= 0 && !drag) closed(true);
     if ((saveT += dt) > 5) { saveT = 0; save(); if (gap(s.date, today()) > 0) enter(slot); }
   }
+  if (playing && !frozen && !modalOpen) { const k = s.day + s.phase + JSON.stringify(sim.progress()); if (k !== progKey) { progKey = k; stuck = 0; } else stuck += dt * FAST; }
   if ((uiT += dt) > .25) { uiT = 0; if (playing && !frozen) ui(); }
   view.frame(sim, dt);
 }
