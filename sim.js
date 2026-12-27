@@ -13,10 +13,41 @@ export const BASE_MAP = [
   '.bbb..........',
   '..b...ww......',
 ];
-// 前線陣地：上半歸鋼鐵基地、下半歸燃料基地，上下對稱才公平
-const half = ['.......#......', '..............', '...##....~....', '.......#~.....', '...#####....SS'];
-export const FRONT_MAP = [...half, ...[...half].reverse()];
-export const HQ = { base: [11, 6], front: [12, 4] };
+// 可以開墾的新土地：每塊產的東西不一樣，挖到的都送回同一個倉庫。g 小麥  c 水晶
+export const LANDS = {
+  farm:   { name: '農場平原', day: 5, coins: 150, res: r => ({ plank: 20 }), rich: 1.3, tip: '農作物很多，可以做軍糧', hq: [1, 6], map: [
+    '..gggg....gg..', '.ggggg..#.ggg.', '..ggg......gg.', '.....~~.......', '..#..~~~..gg..', '......~...ggg.', '.SS.......gg..', '.SS..ggg......', '....ggggg..t..', '.....ggg..ttt.'] },
+  mine:   { name: '礦山高地', day: 8, coins: 400, res: r => ({ [r.P]: 60, plank: 20 }), rich: 1.5, tip: '礦產很多，還有水晶可以做晶片', hq: [6, 4], map: [
+    '.ww..#..#..cc.', 'www....#..cccc', '.ww.#......cc.', '..#..........#', '......SS...#..', '#.....SS......', '..#........ww.', '.cc...#...wwww', 'ccc..#.....ww.', '.cc.....#.....'] },
+  forest: { name: '森林谷', day: 15, coins: 700, res: r => ({ ration: 30, [r.P]: 60 }), rich: 2, tip: '樹又多又大，木材產量加倍', hq: [11, 1], map: [
+    'ttttt..t......', 'tttttt.....SS.', '.tttt..~~..SS.', '..tt..~~~.....', '.......~...t..', '.tt.......ttt.', 'tttt..#..tttt.', 'ttttt....ttttt', '.ttt..t...ttt.', '..t.......t...'] },
+  port:   { name: '海港', day: 22, coins: 1200, res: r => ({ chip: 25, plank: 60 }), rich: 1.2, sell: 2, tip: '什麼都有，送到這裡的貨金幣加倍', hq: [6, 6], map: [
+    '.ww....g...tt.', '.www..ggg..ttt', '..w....gg...t.', '......#.......', '.ww........tt.', '.ww..........t', '......SS......', '......SS......', '~~~~......~~~~', '~~~~~~..~~~~~~'] },
+};
+// 決戰地圖：每週一條新的蜿蜒路線，終點是主堡。同一週的兩個人看到的一樣
+const seeded = n => () => { n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ n >>> 15, 1 | n); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const maps = new Map();
+export function frontMap(week) {
+  if (maps.has(week)) return maps.get(week);
+  const rnd = seeded(week * 7919 + 13), GX = 7, GY = 5, want = week === 1 ? [15, 18] : [18, 24]; let nodes = null;
+  while (!nodes) { // 在 7×5 的粗格上隨機走、不走回頭路，所以每段路中間都留得下蓋塔的空地
+    const end = [4 + Math.floor(rnd() * 3), Math.floor(rnd() * GY)], p = [[0, Math.floor(rnd() * GY)]], used = new Set([p[0] + '']);
+    while (p.length <= want[1]) {
+      const [x, y] = p[p.length - 1]; if (x === end[0] && y === end[1]) break;
+      const o = [[1, 0], [0, 1], [0, -1], [-1, 0]].map(([a, b]) => [x + a, y + b]).filter(([a, b]) => a >= 0 && b >= 0 && a < GX && b < GY && !used.has([a, b] + '') && (p.length + 1 >= want[0] || a !== end[0] || b !== end[1]));
+      if (!o.length) break; const n = o[Math.floor(rnd() * o.length)]; used.add(n + ''); p.push(n);
+    }
+    const l = p[p.length - 1]; if (l[0] === end[0] && l[1] === end[1] && p.length >= want[0]) nodes = p;
+  }
+  const flipX = week % 2 === 0, hx = nodes[nodes.length - 1][0] * 2, hy = nodes[nodes.length - 1][1] * 2, path = [], inHq = (x, y) => x >= hx && x <= hx + 1 && y >= hy && y <= hy + 1;
+  nodes.forEach(([x, y], i) => { const a = nodes[i - 1]; if (a) path.push([a[0] + x, a[1] + y]); path.push([x * 2, y * 2]); });
+  while (path.length && inHq(...path[path.length - 1])) path.pop();
+  const m = ([x, y]) => [flipX ? W - 1 - x : x, y], P = path.map(m), hq = [flipX ? W - 2 - hx : hx, hy], g = Array.from({ length: H }, () => Array(W).fill('.'));
+  P.forEach(([x, y]) => { g[y][x] = 'p'; }); for (let i = 0; i < 4; i++) g[hq[1] + (i >> 1)][hq[0] + i % 2] = 'S';
+  for (let i = 0; i < 13; i++) { const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H); if (g[y][x] === '.') g[y][x] = i % 3 ? 't' : '#'; }
+  const out = { map: g.map(l => l.join('')), path: P, hq }; maps.set(week, out); return out;
+}
+export const HQ = { base: [11, 6] };
 export const ITEMS = {
   ore:    { name: '礦石', color: 0xe8823f, coin: 1 },
   oil:    { name: '原油', color: 0x3a3550, coin: 1 },
@@ -26,29 +57,51 @@ export const ITEMS = {
   plank:  { name: '木板', color: 0xe0b070, coin: 3 },
   ammo:   { name: '彈藥', color: 0xe9b93c, coin: 7 },
   napalm: { name: '燃燒彈', color: 0xff7a2a, coin: 7 },
+  grain:  { name: '小麥', color: 0xf2c14e, coin: 1 },
+  ration: { name: '軍糧', color: 0x9a7b4a, coin: 4 },
+  crystal:{ name: '水晶', color: 0x8fe3ff, coin: 2 },
+  chip:   { name: '晶片', color: 0x3fae7a, coin: 9 },
 };
 // 兩種基地：各自只有一種原料，做進階武器一定要用到對方的東西
 export const ROLES = {
-  steel: { name: '鋼鐵基地', R: 'ore', P: 'steel', Q: 'fuel', X: 'ammo', pf: 'smelt', xf: 'arms', small: 'gun', big: 'mortar', aid: 'bomb', side: 0 },
-  fuel:  { name: '燃料基地', R: 'oil', P: 'fuel', Q: 'steel', X: 'napalm', pf: 'refine', xf: 'chem', small: 'fire', big: 'burn', aid: 'ice', side: 1 },
+  steel: { name: '鋼鐵基地', R: 'ore', P: 'steel', Q: 'fuel', X: 'ammo', pf: 'smelt', xf: 'arms', small: 'gun', big: 'mortar', top: 'missile', aid: 'bomb' },
+  fuel:  { name: '燃料基地', R: 'oil', P: 'fuel', Q: 'steel', X: 'napalm', pf: 'refine', xf: 'chem', small: 'fire', big: 'burn', top: 'tesla', aid: 'ice' },
 };
 export const KINDS = {
   drill:  { name: '採集站', cost: 20, desc: '蓋在原料上，自動採收', day: 1, time: 3 },
-  smelt:  { name: '煉鋼廠', role: 'steel', cost: 40, desc: '1 份礦石做 1 份鋼材', day: 1, stage: 'chal', time: 4, in: { ore: 1 }, out: 'steel' },
-  refine: { name: '煉油廠', role: 'fuel', cost: 40, desc: '1 份原油做 1 桶燃料', day: 1, stage: 'chal', time: 4, in: { oil: 1 }, out: 'fuel' },
-  saw:    { name: '木工廠', cost: 40, desc: '2 份木材做 1 捆木板', day: 3, time: 4, in: { wood: 2 }, out: 'plank' },
-  arms:   { name: '兵工廠', role: 'steel', cost: 80, desc: '1 份鋼材加 1 桶燃料，做 1 箱彈藥', day: 4, time: 5, in: { steel: 1, fuel: 1 }, out: 'ammo' },
-  chem:   { name: '化工廠', role: 'fuel', cost: 80, desc: '1 桶燃料加 1 份鋼材，做 1 箱燃燒彈', day: 4, time: 5, in: { fuel: 1, steel: 1 }, out: 'napalm' },
+  smelt:  { name: '煉鋼廠', on: ['base', 'mine', 'port'], role: 'steel', cost: 40, desc: '1 份礦石做 1 份鋼材', day: 1, stage: 'chal', time: 4, in: { ore: 1 }, out: 'steel' },
+  refine: { name: '煉油廠', on: ['base', 'mine', 'port'], role: 'fuel', cost: 40, desc: '1 份原油做 1 桶燃料', day: 1, stage: 'chal', time: 4, in: { oil: 1 }, out: 'fuel' },
+  lab:    { name: '研究所', on: ['base'], cost: 60, desc: '研發新武器和強化，會用掉倉庫的資源', day: 2 },
+  mess:   { name: '軍糧廠', on: ['farm', 'port'], cost: 60, desc: '2 份小麥做 1 份軍糧', day: 1, time: 4, in: { grain: 2 }, out: 'ration' },
+  fab:    { name: '晶片廠', on: ['mine'], cost: 120, desc: '1 份水晶加 1 份基地資源，做 1 片晶片', day: 1, time: 6, in: { crystal: 1 }, out: 'chip' },
+  saw:    { name: '木工廠', on: ['base', 'forest', 'port', 'farm'], cost: 40, desc: '2 份木材做 1 捆木板', day: 3, time: 4, in: { wood: 2 }, out: 'plank' },
+  arms:   { name: '兵工廠', on: ['base', 'port'], role: 'steel', cost: 80, desc: '1 份鋼材加 1 桶燃料，做 1 箱彈藥', day: 4, time: 5, in: { steel: 1, fuel: 1 }, out: 'ammo' },
+  chem:   { name: '化工廠', on: ['base', 'port'], role: 'fuel', cost: 80, desc: '1 桶燃料加 1 份鋼材，做 1 箱燃燒彈', day: 4, time: 5, in: { fuel: 1, steel: 1 }, out: 'napalm' },
 };
-// 前線防禦：用金幣和倉庫資源蓋。power 是戰力，每升一級多一半
+// 攻擊塔：用金幣和倉庫資源蓋。tech＝要先研發；power 是戰力，每升一級多一半
 export const TOWERS = {
-  gun:    { name: '機槍塔', role: 'steel', cost: 30, res: { steel: 8 }, day: 1, power: 10, range: 2.4, dmg: 5, every: .33, desc: '射得很快，一次打一隻' },
-  fire:   { name: '噴火塔', role: 'fuel', cost: 30, res: { fuel: 8 }, day: 1, power: 10, range: 2.1, dmg: 3, every: .25, desc: '射程短，旁邊的殭屍全部燒到' },
-  mortar: { name: '迫擊砲', role: 'steel', cost: 50, res: { ammo: 8 }, day: 4, power: 20, range: 4.6, dmg: 26, every: 2.2, splash: 1.1, desc: '射程很遠，會炸一片' },
-  burn:   { name: '燃燒砲', role: 'fuel', cost: 50, res: { napalm: 8 }, day: 4, power: 20, range: 4.4, dmg: 24, every: 2.2, splash: 1.5, desc: '射程遠，燒的範圍很大' },
-  wall:   { name: '路障', cost: 10, res: { plank: 3 }, day: 3, power: 3, desc: '放在紅色箭頭上，殭屍會走得很慢' },
+  gun:     { name: '機槍塔', role: 'steel', cost: 30, res: { steel: 8 }, day: 1, power: 10, range: 2.3, dmg: 5, every: .33, desc: '射得很快，一次打一隻' },
+  fire:    { name: '噴火塔', role: 'fuel', cost: 30, res: { fuel: 8 }, day: 1, power: 10, range: 1.7, dmg: 4.4, every: .25, desc: '射程短，旁邊的殭屍全部燒到' },
+  mortar:  { name: '迫擊砲', role: 'steel', cost: 50, res: { steel: 6, ammo: 6 }, tech: 'big', power: 20, range: 3.8, dmg: 26, every: 1.8, splash: 1.1, desc: '射程遠，會炸一片' },
+  burn:    { name: '燃燒砲', role: 'fuel', cost: 50, res: { fuel: 6, napalm: 6 }, tech: 'big', power: 20, range: 3.6, dmg: 27, every: 1.8, splash: 1.4, desc: '燒的範圍很大' },
+  missile: { name: '飛彈塔', role: 'steel', cost: 120, res: { ammo: 14, plank: 8 }, tech: 'top', power: 45, range: 5.5, dmg: 95, every: 2.4, splash: 1.3, desc: '射程超遠、威力最大' },
+  tesla:   { name: '電磁塔', role: 'fuel', cost: 120, res: { napalm: 14, plank: 8 }, tech: 'top', power: 45, range: 3.1, dmg: 36, every: .5, multi: 4, desc: '一次電 4 隻，還會讓牠們變慢' },
+  laser:   { name: '雷射塔', cost: 200, res: { chip: 10, plank: 8 }, tech: 'laser', power: 90, range: 4.3, dmg: 70, every: .45, multi: 3, desc: '一次射穿 3 隻，威力驚人' },
+  wall:    { name: '拒馬', cost: 10, res: { plank: 3 }, day: 3, power: 3, desc: '放在路上，殭屍經過會變慢' },
 };
-export const WALL_MAX = 5; // 最多 5 個路障算戰力，避免只蓋路障
+// 研發：lv 是最高等級，cost(目前等級) 是下一級要花的東西
+const up = (o, l, g = 1.45) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * g ** l)]));
+export const TECHS = {
+  big:  { name: r => `解鎖${TOWERS[ROLES[r].big].name}`, desc: '第二階武器', lv: 1, coins: 60, time: 45, cost: (r, l) => ({ [r.P]: 20, [r.Q]: 10 }) },
+  top:  { name: r => `解鎖${TOWERS[ROLES[r].top].name}`, desc: '第三階武器，威力最強', lv: 1, req: 'big', coins: 200, time: 150, cost: r => ({ [r.X]: 40, [r.Q]: 30, plank: 25 }) },
+  laser:{ name: () => '解鎖雷射塔', desc: '第四階武器，要用礦山的晶片', lv: 1, req: 'top', coins: 400, time: 200, cost: r => ({ chip: 30, [r.X]: 40, ration: 20 }) },
+  dmg:  { name: () => '火力強化', desc: '所有攻擊塔傷害 +15%', lv: 12, coins: 40, time: 60, cost: (r, l) => up({ [r.P]: 20, [r.X]: l ? 8 : 0, chip: l > 4 ? 2 : 0 }, l) },
+  spd:  { name: () => '快速裝填', desc: '所有攻擊塔射速 +10%', lv: 8, coins: 40, time: 60, cost: (r, l) => up({ [r.Q]: 15, plank: 6, ration: l > 2 ? 4 : 0 }, l) },
+  rng:  { name: () => '遠程瞄準', desc: '所有攻擊塔射程 +8%', lv: 4, coins: 50, time: 60, cost: (r, l) => up({ plank: 15, [r.P]: 10 }, l, 1.7) },
+  prod: { name: () => '自動化生產', desc: '採集站和工廠快 12%', lv: 6, coins: 40, time: 45, cost: (r, l) => up({ [r.P]: 15, plank: l ? 10 : 0 }, l) },
+  hq:   { name: () => '主堡加固', desc: '主堡耐久 +3', lv: 6, coins: 40, time: 45, cost: (r, l) => up({ plank: 12 }, l) },
+};
+export const WALL_MAX = 5; // 最多 5 個拒馬算戰力，避免只蓋拒馬
 export const DECOS = { tree: { name: '櫻花樹', cost: 15 }, lamp: { name: '探照燈', cost: 12 }, bench: { name: '野餐桌', cost: 15 } };
 export const PROPS = { ...TOWERS, ...DECOS };
 export const PERKS = {
@@ -56,8 +109,6 @@ export const PERKS = {
   cap:   { name: '大貨斗', desc: '每台卡車多載 1 箱' },
   fast:  { name: '上油齒輪', desc: '所有工廠快 20%' },
   crop:  { name: '強力鑽頭', desc: '採集站快 20%' },
-  power: { name: '穿甲彈', desc: '所有砲塔傷害多 20%' },
-  far:   { name: '望遠鏡', desc: '所有砲塔射程多 15%' },
   cat:   { name: '軍貓', desc: '在基地散步的橘貓' },
   peng:  { name: '企鵝二等兵', desc: '搖搖晃晃巡邏' },
   fox:   { name: '狐狸斥候', desc: '在基地到處跑' },
@@ -73,8 +124,10 @@ export const EVENTS = [
 ];
 export const WEEK = 7, weekOf = d => Math.ceil(d / WEEK), dow = d => (d - 1) % WEEK + 1;
 // 每天結束前要有的戰力（每人），第 7 天開打
-const POWER = [10, 20, 35, 55, 75, 100, 100], SEND = [0, 10, 10, 15, 20, 20, 0];
-export const powerGoal = d => Math.round(POWER[dow(d) - 1] * (1 + .35 * (weekOf(d) - 1)) + (dow(d) < 7 && weekOf(d) > 1 ? (100 * (1 + .35 * (weekOf(d) - 2)) - POWER[dow(d) - 1]) * (1 - dow(d) / 7) : 0));
+const POWER = [10, 30, 60, 110, 170, 240, 240], SEND = [0, 10, 10, 15, 20, 20, 0], LAB = [0, 1, 0, 1, 0, 1, 0];
+export const labGoal = d => LAB[dow(d) - 1];
+const GROW = .5, wk = w => 1 + GROW * (w - 1);
+export const powerGoal = d => { const w = weekOf(d), k = dow(d); return Math.round((w === 1 ? POWER[k - 1] : k > 5 ? 240 * wk(w) : 240 * (wk(w - 1) * .6 + (wk(w) - wk(w - 1) * .6) * k / 6)) / 5) * 5; };
 export const raidGoal = d => powerGoal(weekOf(d) * WEEK);
 export const sendGoal = d => SEND[dow(d) - 1];
 export const daysLeft = d => WEEK - dow(d);
@@ -84,7 +137,7 @@ export function ordersOf(day, role) {
   return [
     { main: w > 1 ? { title: '重新補貨', text: `把${n(P)}運到指揮部`, need: q({ [P]: 20 }), coins: 80 } : { title: '第一車補給', text: `把 10 份${n(R)}運到指揮部`, need: { [R]: 10 }, coins: 60 },
       chal: { title: `${n(P)}急件`, text: `${n(R)}先送到${pf}，做成${n(P)}再送到指揮部`, type: 'count', tiers: T(50, { need: { [P]: 20 } }, { need: { [P]: 30 } }, { need: { [P]: 40 } }) } },
-    { main: { title: '囤積資源', text: `運${n(P)}回來，蓋砲塔和寄給隊友都要用`, need: q({ [P]: 25 }), coins: 70 },
+    { main: { title: '囤積資源', text: `運${n(P)}回來，蓋攻擊塔和寄給隊友都要用`, need: q({ [P]: 25 }), coins: 70 },
       chal: { title: '精簡路線', text: '全區道路要在上限以內，送到的貨才算。太多就拆掉一些', type: 'rail', tiers: T(60, { need: { [P]: 15 }, limit: 12 + (w > 1 ? 30 : 0) }, { need: { [P]: 18 }, limit: 8 + (w > 1 ? 26 : 0) }, { need: { [P]: 22 }, limit: 5 + (w > 1 ? 23 : 0) }) } },
     { main: { title: '加強工事', text: '木材先送到木工廠，做成木板再送到指揮部', need: q({ plank: 20 }), coins: 80 },
       chal: { title: '雙線運補', text: '兩種貨都送到指揮部，數量都要夠', type: 'count', tiers: T(70, { need: { [P]: 15, plank: 10 } }, { need: { [P]: 25, plank: 16 } }, { need: { [P]: 35, plank: 24 } }) } },
@@ -97,33 +150,51 @@ export function ordersOf(day, role) {
     null,
   ][dow(day) - 1];
 }
-const RAID_X = w => 2.4 + .9 * (w - 1);
-const RAID_NAMES = ['殭屍王來襲', '屍潮來襲', '黑夜圍城', '殭屍大軍'];
-export const raidOf = w => ({ name: RAID_NAMES[(w - 1) % 4], hp: 20, coins: 200, x: RAID_X(w), waves: [[['walk', 10]], [['run', 10], ['walk', 4]], [['walk', 12], ['big', 2]], [['run', 10], ['walk', 6], ['big', 4]], [['walk', 12], ['big', 3], ['king', 1]]] });
-export const GATES = [[0, 1], [0, 8], [0, 3], [0, 6]];
-export const powerOf = fort => { let w = 0, p = 0; for (const d of fort) { const t = TOWERS[d.k]; if (!t) continue; if (d.k === 'wall' && ++w > WALL_MAX) continue; p += t.power * (1 + .5 * (d.lv || 0)); } return Math.round(p); };
-export const flip = l => l.map(d => ({ ...d, y: H - 1 - d.y }));
+const RAID_X = w => 7.2 + 8.5 * (w - 1) + 2.7 * (w - 1) ** 2;
+const RAIDS = [['殭屍王來襲', 'king'], ['飛毛腿來襲', 'racer'], ['瘋狂博士來襲', 'doctor']];
+export const raidOf = w => { const [name, boss] = RAIDS[(w - 1) % 3], n = v => Math.round(v * 1.5 * (1 + .06 * (w - 1))); return { name, boss, hp: 20, coins: 200, x: RAID_X(w),
+  waves: [[['walk', n(8)]], [['run', n(9)]], [['walk', n(10)], ['big', 2]], [['run', n(8)], ['walk', n(8)]], [['big', n(5)], ['walk', n(8)]], [['walk', n(10)], ['run', n(6)], [boss, 1]]] }; };
+export const techMul = (t = {}) => (1 + .15 * (t.dmg || 0)) * (1 + .1 * (t.spd || 0)) * (1 + .04 * (t.rng || 0));
+export const powerOf = (fort, tech) => { let w = 0, p = 0; for (const d of fort) { const t = TOWERS[d.k]; if (!t) continue; if (d.k === 'wall') { if (++w <= WALL_MAX) p += 3; continue; } p += t.power * (1 + .5 * (d.lv || 0)) * techMul(tech); } return Math.round(p); };
 export const BUY = { n: 10, cost: 40 };
 export const NIGHT_SEC = 150, RATE_WIN = 120, BUF = 8;
 const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const key = (x, y) => x + ',' + y;
 export function newState(role = 'steel') {
-  return { v: 2, role, coins: 110, nid: 2, day: 1, phase: 'main', tier: 0, prog: {}, recent: [], t: 0,
+  return { v: 3, role, coins: 110, nid: 2, day: 1, phase: 'main', tier: 0, prog: {}, recent: [], t: 0,
     b: [{ id: 1, k: 'hq', x: HQ.base[0], y: HQ.base[1] }], lines: [], decos: [], fort: [], perks: [], stars: [], bp: 0, stock: {}, raidTry: 0,
-    inbox: [], outbox: [], sent: 0, done: 0, wins: 0, date: '', active: 0, closed: false, log: [], total: {} };
+    inbox: [], outbox: [], sent: 0, done: 0, wins: 0, lands: [], store: [], tech: {}, lab: null, labbed: 0, date: '', active: 0, closed: false, log: [], total: {} };
 }
-// 前線陣地的狀態：砲塔分開放，但金幣、倉庫、藍圖都和基地共用
-export function frontState(s, mate = []) {
-  const f = { front: true, map: FRONT_MAP, lines: [], b: [{ id: -1, k: 'hq', x: HQ.front[0], y: HQ.front[1] }], mate };
-  for (const k of ['coins', 'nid', 'stock', 'perks', 'day', 'phase', 'role', 'raidTry', 'total']) Object.defineProperty(f, k, { get: () => s[k], set: v => { s[k] = v; }, enumerable: true });
+export function migrate(s) { // 舊存檔：攻擊塔收進庫存重新擺，望遠鏡、穿甲彈換成研發等級
+  if (s) s.lands ||= []; if (s?.v !== 2) return s; Object.assign(s, { v: 3, store: s.fort || [], fort: [], tech: {}, lab: null, labbed: 0 }); if (s.day > 4) s.tech.big = 1;
+  for (const [p, t] of [['power', 'dmg'], ['far', 'rng']]) if (s.perks.includes(p)) { s.perks = s.perks.filter(x => x !== p); s.tech[t] = 1; } return s;
+}
+// 新土地的狀態：建築和道路分開，其他（金幣、倉庫、訂單、研發）都共用
+export function landState(s, land) { const own = ['id', 'b', 'lines', 'decos']; return new Proxy(s, { get: (t, k) => k === 'land' ? land.id : own.includes(k) ? land[k] : t[k], set: (t, k, v) => { (own.includes(k) ? land : t)[k] = v; return true; } }); }
+export const newLand = (id, nid) => ({ id, b: [{ id: nid, k: 'hq', x: LANDS[id].hq[0], y: LANDS[id].hq[1] }], lines: [], decos: [] });
+// 決戰地圖的狀態：塔分開放，但金幣、倉庫、研發都和基地共用
+export function frontState(s, week = weekOf(s.day)) {
+  const m = frontMap(week), f = { front: true, week, map: m.map, path: m.path, lines: [], b: [{ id: -1, k: 'hq', x: m.hq[0], y: m.hq[1] }], mate: [], mateTech: {} };
+  for (const k of ['coins', 'nid', 'stock', 'perks', 'day', 'phase', 'role', 'raidTry', 'total', 'tech', 'store']) Object.defineProperty(f, k, { get: () => s[k], set: v => { s[k] = v; }, enumerable: true });
   Object.defineProperty(f, 'decos', { get: () => s.fort.concat(f.mate), set: v => { s.fort = v.filter(d => !d.mate); }, enumerable: true });
   return f;
 }
+// 幫機器人找位置：每座塔放在打得到最多路的空格
+export function autoPlace(list, sim) {
+  const used = new Set(), P = sim.s.path, out = [], free = (x, y) => !used.has(key(x, y)) && sim.terrain(x, y) === '.' && !sim.deco.has(key(x, y));
+  let wi = 0; for (const d of list) {
+    let best = null; if (d.k === 'wall') { for (let i = Math.floor(P.length * .45) + wi; i < P.length; i++) if (!used.has(key(...P[i])) && !sim.deco.has(key(...P[i]))) { best = P[i]; wi += 2; break; } }
+    else { const R = TOWERS[d.k].range; let bs = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (free(x, y)) { const v = P.reduce((n, [a, b]) => n + (Math.hypot(a - x, b - y) <= R ? 1 : 0), 0); if (v > bs) { bs = v; best = [x, y]; } } }
+    if (best) { used.add(key(...best)); out.push({ ...d, x: best[0], y: best[1] }); }
+  } return out;
+}
 
 export class Sim {
-  constructor(s, on = () => {}) { this.s = s; this.on = on; this.map = s.map || BASE_MAP; this.index(); }
+  constructor(s, on = () => {}) { this.s = s; this.on = on; this.land = s.front ? 'front' : s.land || 'base'; this.L = LANDS[this.land]; this.map = s.map || this.L?.map || BASE_MAP; this.subs = []; this.index();
+    if (this.land === 'base') this.subs = (s.lands || []).map(l => this.sub(l)); }
+  sub(l) { const g = new Sim(landState(this.s, l), this.on); g.main = this; return g; }
   terrain(x, y) { return (x < 0 || y < 0 || x >= W || y >= H) ? '~' : this.map[y][x]; }
-  raw(x, y) { const t = this.terrain(x, y), r = ROLES[this.s.role]; return t === 'w' || t === 'b' ? r.R : t === 't' ? 'wood' : null; }
+  raw(x, y) { const t = this.terrain(x, y), r = ROLES[this.s.role]; if (this.s.front) return null; return t === 'w' || t === 'b' ? r.R : t === 't' ? 'wood' : t === 'g' ? 'grain' : t === 'c' ? 'crystal' : null; }
   index() {
     this.cell = new Map(); this.rails = new Map(); this.byId = new Map();
     for (const b of this.s.b) {
@@ -146,37 +217,44 @@ export class Sim {
   has(p) { return this.s.perks.includes(p); }
   ev() { return EVENTS[dow(this.s.day) - 1]; }
   railCost() { return 2; }
-  railCount() { return this.s.lines.reduce((n, l) => n + l.path.length, 0); }
-  outOf(b, to) { return b.k === 'drill' ? this.raw(b.x, b.y) : b.k === 'hq' ? (to && KINDS[to.k]?.in?.[ROLES[this.s.role].Q] ? ROLES[this.s.role].Q : null) : KINDS[b.k]?.out || null; }
+  railCount() { const m = this.main || this; return [m, ...m.subs].reduce((k, g) => k + g.s.lines.reduce((n, l) => n + l.path.length, 0), 0); }
+  outOf(b, to) { return b.k === 'drill' ? this.raw(b.x, b.y) : b.k === 'hq' ? this.supply(to) : KINDS[b.k]?.out || null; }
+  need(k) { const d = KINDS[k]; return k === 'fab' ? { crystal: 1, [ROLES[this.s.role].P]: 1 } : d.in; } // 晶片廠要用自己基地的資源
+  supply(to) { const n = to && to.k !== 'hq' && this.need(to.k), R = ROLES[this.s.role]; return !n ? null : n[R.Q] ? R.Q : to.k === 'fab' ? R.P : null; }
   itemOf(l) { return this.outOf(this.byId.get(l.from), this.byId.get(l.to)); }
-  accepts(b, item) { return b.k === 'hq' || !!KINDS[b.k].in?.[item]; }
+  accepts(b, item) { return b.k === 'hq' || !!this.need(b.k)?.[item]; }
   speed() { return 2 * (this.has('speed') ? 1.25 : 1) * (this.ev().train || 1); }
   cap(l) { return 2 + (l.cars || 0) * 2 + (this.has('cap') ? 1 : 0); }
   time(b) {
     let t = KINDS[b.k].time / (1 + 0.5 * (b.lv || 0));
-    if (b.k === 'drill') t /= (this.has('crop') ? 1.2 : 1) * (this.ev().crop || 1);
+    if (b.k === 'drill') t /= (this.L?.rich || 1) * (this.has('crop') ? 1.2 : 1) * (this.ev().crop || 1);
     else if (this.has('fast')) t /= 1.2;
+    t /= 1 + .12 * (this.s.tech?.prod || 0);
     return t;
   }
   unlocked(k) {
-    const d = KINDS[k] || PROPS[k], s = this.s; if (!d.day || s.day > WEEK) return true;
+    const d = KINDS[k] || PROPS[k], s = this.s; if (d.tech) return !!s.tech[d.tech]; if (!d.day || s.day > WEEK) return true;
     return s.day > d.day || (s.day === d.day && (d.stage !== 'chal' || s.phase !== 'main'));
   }
-  mine(k) { const d = KINDS[k] || PROPS[k]; return !d.role || d.role === this.s.role; }
+  mine(k) { const d = KINDS[k] || PROPS[k]; return (!d.role || d.role === this.s.role) && (!d.on || this.s.front || d.on.includes(this.land)); }
   // ── 建造 ──
   canPlace(k, x, y) {
-    const c = key(x, y), t = this.terrain(x, y); if (this.s.front && (!TOWERS[k] || (y >= H / 2 ? 1 : 0) !== ROLES[this.s.role].side)) return false;
+    const c = key(x, y), t = this.terrain(x, y); if (this.s.front) return !!TOWERS[k] && !this.deco.has(c) && t === (k === 'wall' ? 'p' : '.');
     if (this.cell.has(c) || this.rails.has(c) || this.deco.has(c) || '~#S'.includes(t)) return false;
     const raw = this.raw(x, y); return k === 'drill' ? !!raw : !raw;
   }
   short(k) { // 還缺什麼（金幣或倉庫資源），不缺回傳空字串
-    const d = KINDS[k] || PROPS[k], s = this.s; if (s.coins < d.cost) return `還差 ${d.cost - s.coins} 枚金幣`;
+    const d = KINDS[k] || PROPS[k], s = this.s; if (this.stored(k)) return ''; if (s.coins < d.cost) return `還差 ${d.cost - s.coins} 枚金幣`;
     for (const i in d.res) if ((s.stock[i] || 0) < d.res[i]) return `倉庫還差 ${d.res[i] - (s.stock[i] || 0)} 份${ITEMS[i].name}，先運到指揮部`;
     return '';
   }
+  stored(k) { return this.s.front ? this.s.store.filter(d => d.k === k).length : 0; }
   place(k, x, y) {
     const deco = PROPS[k], cost = (deco || KINDS[k]).cost, s = this.s;
     if (!this.canPlace(k, x, y) || this.short(k) || !this.unlocked(k) || !this.mine(k)) return null;
+    if (this.stored(k)) { // 庫存裡有就免費拿出來擺，先拿等級高的
+      const o = s.store.filter(d => d.k === k).sort((a, b) => (b.lv || 0) - (a.lv || 0))[0]; s.store = s.store.filter(d => d !== o); Object.assign(o, { x, y }); delete o.mate; s.decos = s.decos.concat(o); this.index(); return o;
+    }
     s.coins -= cost; for (const i in deco?.res) s.stock[i] -= deco.res[i];
     const o = { id: s.nid++, k, x, y, paid: cost }; if (TOWERS[k]) o.lv = 0;
     if (deco) s.decos = s.decos.concat(o); else s.b.push(Object.assign(o, { lv: 0, inb: {}, out: 0, p: 0 }));
@@ -192,6 +270,7 @@ export class Sim {
     const c = this.carCost(l); if (!c || this.s.coins < c) return false;
     this.s.coins -= c; l.paid += c; l.cars = (l.cars || 0) + 1; return true;
   }
+  stow(o) { this.s.decos = this.s.decos.filter(d => d !== o); this.s.store = this.s.store.concat(o); this.index(); }
   refund(o) { // 拆除：全額退費，相連的補給路一起退
     let r = o.paid;
     if (o.k && !PROPS[o.k]) for (const l of this.s.lines) if (l.from === o.id || l.to === o.id) r += l.paid;
@@ -252,7 +331,7 @@ export class Sim {
   touch(b, x, y) { return this.cells(b).find(c => Math.abs(c[0] - x) + Math.abs(c[1] - y) === 1); }
   lineError(from, to) {
     const item = this.outOf(from, to), Q = ITEMS[ROLES[this.s.role].Q].name;
-    if (!item) return `指揮部只能把${Q}送去${KINDS[ROLES[this.s.role].xf].name}`;
+    if (!item) return this.main ? '運輸站只能送貨給需要基地資源的工廠' : `指揮部只能把${Q}送去${KINDS[ROLES[this.s.role].xf].name}`;
     if (!this.accepts(to, item)) return `${KINDS[to.k].name}不收${ITEMS[item].name}`;
     return '';
   }
@@ -268,15 +347,15 @@ export class Sim {
   room(l) { const to = this.byId.get(l.to); return to.k === 'hq' || (to.inb[this.itemOf(l)] || 0) < BUF; }
   // ── 時間 ──
   step(dt) {
-    const s = this.s; s.t += dt;
+    const s = this.s; if (!this.main) s.t += dt;
     for (const b of s.b) {
       if (b.k === 'hq') continue;
-      const d = KINDS[b.k]; b.busy = false;
+      const d = KINDS[b.k]; b.busy = false; if (b.k === 'lab') { if (s.lab) { b.busy = true; s.lab.left -= dt; if (s.lab.left <= 0) { const id = s.lab.id; s.lab = null; s.tech[id] = (s.tech[id] || 0) + 1; this.on('tech', id); } } continue; }
       if (b.out >= BUF) continue;
-      if (d.in && b.p === 0) {
-        let ok = true; for (const i in d.in) if ((b.inb[i] || 0) < d.in[i]) ok = false;
+      const need = this.need(b.k); if (need && b.p === 0) {
+        let ok = true; for (const i in need) if ((b.inb[i] || 0) < need[i]) ok = false;
         if (!ok) continue;
-        for (const i in d.in) b.inb[i] -= d.in[i];
+        for (const i in need) b.inb[i] -= need[i];
       }
       b.busy = true; b.p += dt / this.time(b);
       if (b.p >= 1) { b.p = 0; b.out++; }
@@ -302,6 +381,7 @@ export class Sim {
         if (l.load <= 0) { l.dir = -1; l.wait = .3; }
       } else if (l.pos <= 0) { l.pos = 0; l.dir = 1; }
     }
+    for (const g of this.subs) g.step(dt);
   }
   order() {
     const s = this.s, D = ordersOf(s.day, s.role); if (!D) return null;
@@ -312,8 +392,8 @@ export class Sim {
   startPhase(p, tier = 0) { Object.assign(this.s, { phase: p, tier, prog: {}, recent: [] }); }
   deliver(item, n) {
     const s = this.s, sweet = (item === 'fuel' || item === 'ammo') ? (this.ev().sweet || 1) : 1;
-    const c = Math.round(ITEMS[item].coin * n * sweet); s.coins += c; s.total[item] = (s.total[item] || 0) + n; s.stock[item] = (s.stock[item] || 0) + n;
-    this.on('deliver', { item, n, coins: c });
+    const c = Math.round(ITEMS[item].coin * n * sweet * (this.L?.sell || 1)); s.coins += c; s.total[item] = (s.total[item] || 0) + n; s.stock[item] = (s.stock[item] || 0) + n;
+    this.on('deliver', { item, n, coins: c, sim: this });
     const o = this.order(); if (!o || !o.need[item]) return;
     if (o.type === 'rail' && this.railCount() > o.limit) return;
     if (o.type === 'rate') s.recent.push([s.t, item, n]); else s.prog[item] = (s.prog[item] || 0) + n;
@@ -333,16 +413,36 @@ export class Sim {
   }
   nextDay() { // 新的一天。決戰沒打贏就停在第 7 天，不會被跳過
     const s = this.s; if (s.phase === 'raid') return false;
-    s.day++; s.sent = 0; s.done = 0; s.raidTry = 0; this.startPhase(dow(s.day) === WEEK ? 'raid' : 'main'); return true;
+    s.day++; s.sent = 0; s.labbed = 0; if (dow(s.day) === 1) { s.store = s.store.concat(s.fort); s.fort = []; } // 新的一週換路線，塔收回庫存重新擺
+     s.done = 0; s.raidTry = 0; this.startPhase(dow(s.day) === WEEK ? 'raid' : 'main'); return true;
   }
+  // ── 開墾新土地 ──
+  landError(id) {
+    const s = this.s, L = LANDS[id], c = L.res(ROLES[s.role]); if (s.lands.some(l => l.id === id)) return '已經開墾'; if (s.day < L.day) return `第 ${L.day} 天才能開墾`;
+    for (const k in c) if ((s.stock[k] || 0) < c[k]) return `倉庫還差 ${c[k] - (s.stock[k] || 0)} 份${ITEMS[k].name}`; return s.coins < L.coins ? `還差 ${L.coins - s.coins} 枚金幣` : '';
+  }
+  openLand(id) { if (this.landError(id)) return null; const s = this.s, L = LANDS[id], c = L.res(ROLES[s.role]); for (const k in c) s.stock[k] -= c[k]; s.coins -= L.coins; const l = newLand(id, s.nid++); s.lands.push(l); const g = this.sub(l); this.subs.push(g); return g; }
+  // ── 研發 ──
+  techCost(id) { const l = this.s.tech[id] || 0, t = TECHS[id], c = t.cost(ROLES[this.s.role], l); for (const k in c) if (!c[k]) delete c[k]; return { res: c, coins: Math.round(t.coins * 1.3 ** l), time: t.time * (1 + .25 * l) }; }
+  techError(id) {
+    const s = this.s, t = TECHS[id]; if ((s.tech[id] || 0) >= t.lv) return '已經研發完成'; if (t.req && !s.tech[t.req]) return `要先研發「${TECHS[t.req].name(s.role)}」`;
+    if (!s.b.some(b => b.k === 'lab')) return '要先蓋一座研究所'; if (s.lab) return '研究所正在忙'; const c = this.techCost(id);
+    for (const k in c.res) if ((s.stock[k] || 0) < c.res[k]) return `倉庫還差 ${c.res[k] - (s.stock[k] || 0)} 份${ITEMS[k].name}`; return s.coins < c.coins ? `還差 ${c.coins - s.coins} 枚金幣` : '';
+  }
+  research(id) { if (this.techError(id)) return false; const s = this.s, c = this.techCost(id); for (const k in c.res) s.stock[k] -= c.res[k]; s.coins -= c.coins; s.lab = { id, left: c.time, all: c.time }; s.labbed++; return true; }
+  towerStats(d) { const t = TOWERS[d.k], T = (d.mate ? this.s.mateTech : this.s.tech) || {}; return { range: t.range * (1 + .08 * (T.rng || 0)), dmg: t.dmg * (1 + .6 * (d.lv || 0)) * (1 + .15 * (T.dmg || 0)), every: t.every / (1 + .1 * (T.spd || 0)), splash: t.splash, multi: t.multi }; }
   // ── 互相幫忙 ──
   send(item, n) { // 只能寄自己基地做的東西；寄出去有金幣謝禮
     const s = this.s, P = ROLES[s.role].P; if (item !== P && item !== 'plank') return null; n = Math.min(n, s.stock[item] || 0); if (n < 1) return null;
     s.stock[item] -= n; s.coins += n * 2; s.sent += n; const g = { id: s.role + s.nid++ + '-' + Math.floor(Math.random() * 1e9), item, n }; s.outbox.push(g); return g;
   }
   receive(g) { const s = this.s; s.got ||= []; if (!ITEMS[g.item] || !(g.n > 0 && g.n <= 999) || s.got.includes(g.id)) return false; s.got.push(g.id); if (s.got.length > 200) s.got.shift(); s.stock[g.item] = (s.stock[g.item] || 0) + g.n; return true; }
+  catchUp(day) { // 落後時跟上隊友的進度，附補給包
+    const s = this.s, n = day - s.day; if (n < 1) return false; const wk = weekOf(day) !== weekOf(s.day); s.day = day; s.sent = s.labbed = s.done = 0; s.coins += n * 80; const P = ROLES[s.role].P; s.stock[P] = (s.stock[P] || 0) + n * 15; s.stock.plank = (s.stock.plank || 0) + n * 8;
+    if (wk) { s.store = s.store.concat(s.fort); s.fort = []; } this.startPhase(dow(day) === WEEK ? 'raid' : 'main'); return true;
+  }
   buy() { const s = this.s, Q = ROLES[s.role].Q; if (s.coins < BUY.cost) return false; s.coins -= BUY.cost; s.stock[Q] = (s.stock[Q] || 0) + BUY.n; return true; }
-  power() { return powerOf(this.s.front ? this.s.decos.filter(d => !d.mate) : this.s.fort); }
+  power() { return powerOf(this.s.front ? this.s.decos.filter(d => !d.mate) : this.s.fort, this.s.tech); }
   offline(nights) { // 離線時卡車照跑，最多算兩晚
     const before = { ...this.s.total }, c = this.s.coins, sec = Math.min(2, nights) * NIGHT_SEC;
     for (let i = 0; i < sec * 10; i++) this.step(.1);

@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>前線補給站</title>
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div id="sky"></div>
@@ -19,9 +19,11 @@
   <button id="pw"></button>
   <div class="chip" id="coin"><i data-i="coin"></i><b id="coins">0</b></div>
   <div class="chip" id="clock"><b id="left">12:00</b></div>
+  <button id="b-land" class="chip">土地</button>
+  <button id="b-lab" class="chip">研發</button>
   <button id="b-team" class="chip">隊友</button>
   <button id="b-help" class="chip">說明</button>
-  <button id="b-snd" class="chip" aria-label="聲音">聲音開</button>
+  <button id="b-snd" class="chip" aria-label="聲音"></button>
   <button id="b-end" class="chip">收班</button>
 </header>
 <section id="order" hidden></section>
@@ -32,7 +34,7 @@
 <div id="toast" role="status"></div>
 <main id="title">
   <h1>前線補給站</h1>
-  <p>運資源、蓋防線，一起守住基地</p>
+  <p>採資源、研發武器，兩人一起守主堡</p>
   <div id="slots"></div>
   <button id="b-parent">家長專區</button>
 </main>
@@ -41,6 +43,6 @@
 <script>
 window.addEventListener('error',function(e){var b=document.getElementById('boot');if(b)b.textContent='載入失敗：'+(e.message||'請重新整理');});
 </script>
-<script type="module" src="game.js?v=5"></script>
+<script type="module" src="game.js?v=6"></script>
 </body>
 </html>
