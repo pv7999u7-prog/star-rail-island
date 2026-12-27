@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=8';
-import { ICON } from './icons.js?v=8';
+import { W, H, ITEMS, KINDS, TOWERS, key, BUF } from './sim.js?v=9';
+import { ICON } from './icons.js?v=9';
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl: (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n),

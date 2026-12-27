@@ -69,8 +69,8 @@ export const ROLES = {
 };
 export const KINDS = {
   drill:  { name: '採集站', cost: 20, desc: '蓋在原料上，自動採收', day: 1, time: 3 },
-  smelt:  { name: '煉鋼廠', on: ['base', 'mine', 'port'], role: 'steel', cost: 40, desc: '1 份礦石做 1 份鋼材', day: 1, stage: 'chal', time: 4, in: { ore: 1 }, out: 'steel' },
-  refine: { name: '煉油廠', on: ['base', 'mine', 'port'], role: 'fuel', cost: 40, desc: '1 份原油做 1 桶燃料', day: 1, stage: 'chal', time: 4, in: { oil: 1 }, out: 'fuel' },
+  smelt:  { name: '煉鋼廠', on: ['base', 'mine', 'port'], role: 'steel', cost: 40, desc: '1 份礦石做 1 份鋼材', day: 1, stage: 'chal', time: 3, in: { ore: 1 }, out: 'steel' },
+  refine: { name: '煉油廠', on: ['base', 'mine', 'port'], role: 'fuel', cost: 40, desc: '1 份原油做 1 桶燃料', day: 1, stage: 'chal', time: 3, in: { oil: 1 }, out: 'fuel' },
   lab:    { name: '研究所', on: ['base'], cost: 60, desc: '研發新武器和強化，會用掉倉庫的資源', day: 2 },
   mess:   { name: '軍糧廠', on: ['farm', 'port'], cost: 60, desc: '2 份小麥做 1 份軍糧', day: 1, time: 4, in: { grain: 2 }, out: 'ration' },
   fab:    { name: '晶片廠', on: ['mine'], cost: 120, desc: '1 份水晶加 1 份基地資源，做 1 片晶片', day: 1, time: 6, in: { crystal: 1 }, out: 'chip' },
@@ -230,6 +230,13 @@ export class Sim {
     else if (this.has('fast')) t /= 1.2;
     t /= 1 + .12 * (this.s.tech?.prod || 0);
     return t;
+  }
+  // 每分鐘做幾個、每分鐘最多運幾份：單位一樣才好比較
+  perMin(b) { return Math.round(60 / this.time(b)); }
+  haul(l) { return Math.round(this.cap(l) * 60 / (2 * (l.path.length + 1) / this.speed() + .7)); }
+  stuck(b) { // 工廠卡在哪裡
+    const need = this.need(b.k); if (b.out >= BUF) return 'out'; if (!need) return ''; for (const i in need) if ((b.inb[i] || 0) < need[i] && !b.busy) return 'in';
+    return Object.keys(need).every(i => (b.inb[i] || 0) >= BUF - 1) ? 'full' : '';
   }
   unlocked(k) {
     const d = KINDS[k] || PROPS[k], s = this.s; if (d.tech) return !!s.tech[d.tech]; if (!d.day || s.day > WEEK) return true;
