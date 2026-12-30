@@ -163,8 +163,67 @@ const RAID_X = w => 7.2 + 8.5 * (w - 1) + 2.7 * (w - 1) ** 2;
 const RAIDS = [['殭屍王來襲', 'king'], ['飛毛腿來襲', 'racer'], ['瘋狂博士來襲', 'doctor']];
 export const raidOf = w => { const [name, boss] = RAIDS[(w - 1) % 3], n = v => Math.round(v * 1.5 * (1 + .06 * (w - 1))); return { name, boss, hp: 20, coins: 200, x: RAID_X(w),
   waves: [[['walk', n(8)]], [['run', n(9)]], [['walk', n(10)], ['big', 2]], [['run', n(8)], ['walk', n(8)]], [['big', n(5)], ['walk', n(8)]], [['walk', n(10)], ['run', n(6)], [boss, 1]]] }; };
+// ── 每日突襲：每天一種主要敵人，剋牠的塔不一樣 ──
+export const FOES = {
+  walk:   { name: '殭屍小隊', x: 14, n: 10, tip: () => '普通殭屍，任何塔都有效' },
+  run:    { name: '飛奔殭屍', x: 7.5, n: 10, tip: () => '跑得很快，塔蓋在轉彎的地方可以打比較久，拒馬也能擋' },
+  mini:   { name: '小鬼大軍', x: 12, n: 20, tip: r => `數量很多，會打一整片的${TOWERS[ROLES[r].big].name}最有效` },
+  shield: { name: '盾牌殭屍', x: 7.5, n: 8, tip: r => `${TOWERS[ROLES[r].small].name}只剩一半傷害，用${TOWERS[ROLES[r].big].name}或裝「破甲彈」` },
+  fly:    { name: '飛行殭屍', x: 4.8, n: 10, tip: r => `${TOWERS[ROLES[r].big].name}打不到牠，用${TOWERS[ROLES[r].small].name}或裝「對空彈」` },
+  split:  { name: '分裂殭屍', x: 6, n: 8, tip: () => '打倒後會變成兩隻小鬼，要早一點打倒牠' },
+};
+export function foesOf(day) { // 每週六種都會出現一次；第 2 週起順序打亂，還會混第二種
+  const w = weekOf(day), i = Math.min(5, dow(day) - 1), l = Object.keys(FOES); if (w === 1) return [l[i], i ? l[i - 1] : 'walk'];
+  const r = seeded(w * 131 + 7); for (let j = 5; j > 0; j--) { const k = Math.floor(r() * (j + 1)); [l[j], l[k]] = [l[k], l[j]]; } return [l[i], l[(i + 1) % 6]];
+}
+export const dropMod = s => s.mod?.day === s.day ? DROPS[s.mod.k] : {};
+export function skirOf(s) {
+  const [a, b] = foesOf(s.day), m = dropMod(s), n = FOES[a].n, w = weekOf(s.day), few = s.day === 1 ? .5 : 1, q = v => Math.max(1, Math.round(v * few));
+  return { daily: true, day: s.day, name: `${FOES[a].name}突襲`, foe: a, hp: 5 + (m.hp || 0), coins: 30 + 10 * w, x: SKIR_X(s.day, a, s.role) * (m.foe || 1), waves: [[[a, q(n * .4)]], [[b, q(FOES[b].n * .3)], [a, q(n * .6)]]] };
+}
+// 強度＝當天戰力目標 × 每種敵人的係數；用 _tmp/bot.mjs 校準：大小塔混搭守得住，只蓋被剋的塔會輸
+const SKIR_X = (d, foe, role) => powerGoal(d) / 100 * FOES[foe].x * (role === 'fuel' ? 1.35 : 1) * Math.min(1.4, 1 + .2 * Math.max(0, weekOf(d) - 2));
+// ── 改造零件：一座塔裝一個，兩個一樣的可以合成下一級 ──
+export const PARTS = {
+  ice:    { name: '冰凍彈', icon: 'ice', color: 0x9fe0ff, desc: l => `打中會變慢 ${[1, 1.6, 2.4][l]} 秒`, slow: [1, 1.6, 2.4] },
+  twin:   { name: '雙管', icon: 'twin', color: 0xffc94d, desc: l => `射速 +${[25, 40, 60][l]}%`, rate: [.25, .4, .6] },
+  blast:  { name: '爆炸彈', icon: 'bomb', color: 0xff8a2a, desc: () => '一次打到更多殭屍', area: [1, 2, 3] },
+  chain:  { name: '連鎖閃電', icon: 'power', color: 0xb58cff, desc: l => `會跳到旁邊另一隻，傷害 ${[40, 60, 80][l]}%`, hop: [.4, .6, .8] },
+  scope:  { name: '長程瞄準鏡', icon: 'far', color: 0x4fc38a, desc: l => `射程 +${[15, 25, 35][l]}%`, far: [.15, .25, .35] },
+  pierce: { name: '破甲彈', icon: 'pierce', color: 0xd9583f, desc: l => `傷害 +${[15, 25, 40][l]}%，盾牌擋不住`, dmg: [.15, .25, .4] },
+  air:    { name: '對空彈', icon: 'air', color: 0xffffff, desc: l => `打得到飛行殭屍，對牠傷害 ×${[2, 2.5, 3][l]}`, sky: [2, 2.5, 3] },
+};
+export const partName = p => `${PARTS[p.k].name} ${p.lv + 1} 級`;
+export const okPart = p => p && PARTS[p.k] && [0, 1, 2].includes(p.lv) ? { k: p.k, lv: p.lv } : undefined;
+export function addPart(s, k, lv = 0) { s.parts ||= {}; (s.parts[k] ||= [0, 0, 0])[lv]++; return { k, lv }; }
+export function lootPart(s, lv = 0) { // 先給還沒有的，再隨機
+  const own = new Set([...Object.keys(s.parts || {}), ...s.fort.concat(s.store).map(d => d.part?.k)]), l = Object.keys(PARTS), fresh = l.filter(k => !own.has(k)), from = fresh.length ? fresh : l; return addPart(s, from[Math.floor(Math.random() * from.length)], lv);
+}
+export function mergePart(s, k, lv) { const p = s.parts?.[k]; if (!p || lv > 1 || p[lv] < 2) return null; p[lv] -= 2; return addPart(s, k, lv + 1); }
+export function fitPart(s, d, k, lv) { // 裝上；原本的零件會拿回來。k 空白＝拆下
+  if (!TOWERS[d.k]?.range || (k && !(s.parts?.[k]?.[lv] > 0))) return false; if (d.part) addPart(s, d.part.k, d.part.lv); delete d.part; if (k) { s.parts[k][lv]--; d.part = { k, lv }; } return true;
+}
+// ── 空投三選一：safe 沒有代價，其他的會讓突襲變難 ──
+export const DROPS = {
+  tower: { name: '免費攻擊塔', icon: 'gun', safe: 1, desc: s => `拿一座${TOWERS[dropTower(s)].name}，收進庫存` },
+  cash:  { name: '軍費', icon: 'coin', safe: 1, desc: s => `拿 ${dropCash(s)} 金幣` },
+  goods: { name: '隊友物資', icon: 'mate', safe: 1, desc: s => `拿 30 份${ITEMS[ROLES[s.role].Q].name}` },
+  guard: { name: '援軍駐守', icon: 'castle', safe: 1, hp: 8, desc: () => '今天突襲，主堡耐久 +8' },
+  rush:  { name: '全力趕工', icon: 'speed', make: 2, foe: 1.25, desc: () => '今天產量加倍，但突襲的殭屍強 25%' },
+  loot:  { name: '懸賞突襲', icon: 'crate', parts: 1, foe: 1.25, desc: () => '守住多拿 1 個零件，但殭屍強 25%' },
+  elite: { name: '菁英突襲', icon: 'star', lv: 1, foe: 1.5, desc: () => '守住改拿 2 級零件，但殭屍強 50%' },
+};
+const dropTower = s => ROLES[s.role][s.tech.big ? 'big' : 'small'], dropCash = s => 50 + 20 * weekOf(s.day);
+export function dropsOf(s) { // 每天固定兩個安全、一個冒險，重開不會變
+  const r = seeded(s.day * 977 + (s.role === 'steel' ? 1 : 2)), pick = (l, n) => { const o = []; while (o.length < n) o.push(l.splice(Math.floor(r() * l.length), 1)[0]); return o; }, K = Object.keys(DROPS); return [...pick(K.filter(k => DROPS[k].safe), 2), ...pick(K.filter(k => !DROPS[k].safe), 1)];
+}
+export const dropReady = s => s.day > 1 && dow(s.day) < WEEK && s.mod?.day !== s.day;
+export function takeDrop(s, k) {
+  if (!dropReady(s) || !dropsOf(s).includes(k)) return false; s.mod = { day: s.day, k };
+  if (k === 'tower') s.store = s.store.concat({ id: s.nid++, k: dropTower(s), x: 0, y: 0, lv: 0, paid: 0 }); if (k === 'cash') s.coins += dropCash(s); if (k === 'goods') { const Q = ROLES[s.role].Q; s.stock[Q] = (s.stock[Q] || 0) + 30; } return true;
+}
 export const techMul = (t = {}) => (1 + .15 * (t.dmg || 0)) * (1 + .1 * (t.spd || 0)) * (1 + .04 * (t.rng || 0));
-export const powerOf = (fort, tech) => { let w = 0, p = 0; for (const d of fort) { const t = TOWERS[d.k]; if (!t) continue; if (d.k === 'wall') { if (++w <= WALL_MAX) p += 3; continue; } p += t.power * (1 + .5 * (d.lv || 0)) * techMul(tech); } return Math.round(p); };
+export const powerOf = (fort, tech) => { let w = 0, p = 0; for (const d of fort) { const t = TOWERS[d.k]; if (!t) continue; if (d.k === 'wall') { if (++w <= WALL_MAX) p += 3; continue; } p += t.power * (1 + .5 * (d.lv || 0)) * (d.part ? 1.1 + .1 * d.part.lv : 1) * techMul(tech); } return Math.round(p); };
 export const BUY = { n: 10, cost: 40 };
 export const NIGHT_SEC = 150, RATE_WIN = 120, BUF = 8;
 const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -172,7 +231,7 @@ export const key = (x, y) => x + ',' + y;
 export function newState(role = 'steel') {
   return { v: 3, flow: 1, role, coins: 110, nid: 2, day: 1, phase: 'main', tier: 0, prog: {}, recent: [], t: 0,
     b: [{ id: 1, k: 'hq', x: HQ.base[0], y: HQ.base[1] }], lines: [], decos: [], fort: [], perks: [], stars: [], bp: 0, stock: {}, raidTry: 0,
-    inbox: [], outbox: [], sent: 0, done: 0, wins: 0, lands: [], store: [], tech: {}, lab: null, labbed: 0, date: '', active: 0, closed: false, log: [], total: {} };
+    inbox: [], outbox: [], sent: 0, done: 0, wins: 0, lands: [], store: [], tech: {}, lab: null, labbed: 0, date: '', active: 0, closed: false, log: [], total: {}, parts: {}, mod: null, won: 0, tries: 0 };
 }
 // 舊存檔換成新的產量規則：道路升到和兩頭的機器同級，不會變慢；已經接好的路全部保留
 function reflow(s) {
@@ -193,7 +252,7 @@ export const newLand = (id, nid) => ({ id, b: [{ id: nid, k: 'hq', x: LANDS[id].
 // 決戰地圖的狀態：塔分開放，但金幣、倉庫、研發都和基地共用
 export function frontState(s, week = weekOf(s.day)) {
   const m = frontMap(week), f = { front: true, week, map: m.map, path: m.path, lines: [], b: [{ id: -1, k: 'hq', x: m.hq[0], y: m.hq[1] }], mate: [], mateTech: {} };
-  for (const k of ['coins', 'nid', 'stock', 'perks', 'day', 'phase', 'role', 'raidTry', 'total', 'tech', 'store']) Object.defineProperty(f, k, { get: () => s[k], set: v => { s[k] = v; }, enumerable: true });
+  for (const k of ['coins', 'nid', 'stock', 'perks', 'day', 'phase', 'role', 'raidTry', 'total', 'tech', 'store', 'parts', 'mod']) Object.defineProperty(f, k, { get: () => s[k], set: v => { s[k] = v; }, enumerable: true });
   Object.defineProperty(f, 'decos', { get: () => s.fort.concat(f.mate), set: v => { s.fort = v.filter(d => !d.mate); }, enumerable: true });
   return f;
 }
@@ -245,7 +304,7 @@ export class Sim {
   itemOf(l) { return l.item || this.outOf(this.byId.get(l.from), this.byId.get(l.to)); }
   accepts(b, item) { return isHq(b) || !!this.need(b.k)?.[item]; }
 // 加速一律乘在整塊土地上（採集、加工、卡車一起），所以同等級永遠剛好
-  boost() { let k = (this.L?.rich || 1) * (this.ev().all || 1) * (1 + .12 * (this.s.tech?.prod || 0)); for (const p of ['speed', 'fast', 'crop']) if (this.has(p)) k *= 1.1; return k; }
+  boost() { let k = (this.L?.rich || 1) * (dropMod(this.s).make || 1) * (this.ev().all || 1) * (1 + .12 * (this.s.tech?.prod || 0)); for (const p of ['speed', 'fast', 'crop']) if (this.has(p)) k *= 1.1; return k; }
   speed() { return 2 * this.boost(); }
   cap(l) { return 2 + (l.cars || 0); }
   time(b) { return KINDS[b.k].time / (1 + .5 * (b.lv || 0)); }
@@ -289,7 +348,7 @@ export class Sim {
     const deco = PROPS[k], cost = (deco || KINDS[k]).cost, s = this.s;
     if (!this.canPlace(k, x, y) || this.short(k) || !this.unlocked(k) || !this.mine(k)) return null;
     if (this.stored(k)) { // 庫存裡有就免費拿出來擺，先拿等級高的
-      const o = s.store.filter(d => d.k === k).sort((a, b) => (b.lv || 0) - (a.lv || 0))[0]; s.store = s.store.filter(d => d !== o); Object.assign(o, { x, y }); delete o.mate; s.decos = s.decos.concat(o); this.index(); return o;
+      const o = s.store.filter(d => d.k === k).sort((a, b) => (b.lv || 0) - (a.lv || 0) || !!b.part - !!a.part)[0]; s.store = s.store.filter(d => d !== o); Object.assign(o, { x, y }); delete o.mate; s.decos = s.decos.concat(o); this.index(); return o;
     }
     s.coins -= cost; for (const i in deco?.res) s.stock[i] -= deco.res[i];
     const o = { id: s.nid++, k, x, y, paid: cost }; if (TOWERS[k]) o.lv = 0; if (KINDS[k]?.size) o.n = KINDS[k].size;
@@ -315,7 +374,7 @@ export class Sim {
   remove(o) {
     const s = this.s; s.coins += this.refund(o);
     if (o.path) s.lines = s.lines.filter(l => l !== o);
-    else if (PROPS[o.k]) { s.decos = s.decos.filter(d => d !== o); for (const i in PROPS[o.k].res) s.stock[i] = (s.stock[i] || 0) + PROPS[o.k].res[i]; }
+    else if (PROPS[o.k]) { if (o.part) addPart(s, o.part.k, o.part.lv); s.decos = s.decos.filter(d => d !== o); for (const i in PROPS[o.k].res) s.stock[i] = (s.stock[i] || 0) + PROPS[o.k].res[i]; }
     else { s.b = s.b.filter(b => b !== o); s.lines = s.lines.filter(l => l.from !== o.id && l.to !== o.id); }
     this.index();
   }
@@ -446,7 +505,7 @@ export class Sim {
   nextDay() { // 新的一天。決戰沒打贏就停在第 7 天，不會被跳過
     const s = this.s; if (s.phase === 'raid') return false;
     s.day++; s.sent = 0; s.labbed = 0; if (dow(s.day) === 1) { s.store = s.store.concat(s.fort); s.fort = []; } // 新的一週換路線，塔收回庫存重新擺
-     s.done = 0; s.raidTry = 0; this.startPhase(dow(s.day) === WEEK ? 'raid' : 'main'); return true;
+     s.done = 0; s.raidTry = s.tries = 0; this.startPhase(dow(s.day) === WEEK ? 'raid' : 'main'); return true;
   }
   // ── 開墾新土地 ──
   landError(id) {
@@ -462,7 +521,9 @@ export class Sim {
     for (const k in c.res) if ((s.stock[k] || 0) < c.res[k]) return `倉庫還差 ${c.res[k] - (s.stock[k] || 0)} 份${ITEMS[k].name}`; return s.coins < c.coins ? `還差 ${c.coins - s.coins} 枚金幣` : '';
   }
   research(id) { if (this.techError(id)) return false; const s = this.s, c = this.techCost(id); for (const k in c.res) s.stock[k] -= c.res[k]; s.coins -= c.coins; s.lab = { id, left: c.time, all: c.time }; s.labbed++; return true; }
-  towerStats(d) { const t = TOWERS[d.k], T = (d.mate ? this.s.mateTech : this.s.tech) || {}; return { range: t.range * (1 + .08 * (T.rng || 0)), dmg: t.dmg * (1 + .6 * (d.lv || 0)) * (1 + .15 * (T.dmg || 0)), every: t.every / (1 + .1 * (T.spd || 0)), splash: t.splash, multi: t.multi }; }
+  towerStats(d) { const t = TOWERS[d.k], T = (d.mate ? this.s.mateTech : this.s.tech) || {}; const l = d.part?.lv, P = d.part ? PARTS[d.part.k] : {}, a = P.area?.[l] || 0;
+    return { range: t.range * (1 + .08 * (T.rng || 0)) * (1 + (P.far?.[l] || 0)), dmg: t.dmg * (1 + .6 * (d.lv || 0)) * (1 + .15 * (T.dmg || 0)) * (1 + (P.dmg?.[l] || 0)) * (d.k === 'fire' ? 1 + .15 * a : 1), every: t.every / (1 + .1 * (T.spd || 0)) / (1 + (P.rate?.[l] || 0)),
+      splash: t.splash ? t.splash * (1 + .2 * a) : a && !t.multi && d.k !== 'fire' ? .5 + .2 * a : undefined, multi: t.multi && t.multi + a, slow: P.slow?.[l], hop: P.hop?.[l], pierce: !!P.dmg, sky: P.sky?.[l] }; }
   // ── 互相幫忙 ──
   send(item, n) { // 只能寄自己基地做的東西；寄出去有金幣謝禮
     const s = this.s, P = ROLES[s.role].P; if (item !== P && item !== 'plank') return null; n = Math.min(n, s.stock[item] || 0); if (n < 1) return null;

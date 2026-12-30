@@ -1,4 +1,4 @@
-# 介面測試，分段同時跑：ui.py <base|safari|raid|land|local|net|size|zoom|flow|depot> <輸出資料夾>
+# 介面測試，分段同時跑：ui.py <skir|wipe|base|safari|raid|land|local|net|size|zoom|flow|depot> <輸出資料夾>
 import asyncio,http.server,threading,functools,sys,os
 from playwright.async_api import async_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PART,OUT=sys.argv[1:3]
@@ -35,14 +35,28 @@ async def base(p):
   await p.run('main'); await p.c('[data-t="0"]'); await p.go(); await p.build('smelt',5,8) ; await p.drag((7,9),(6,9),(5,9),(5,8)); await p.ok('問要不要改接','__g.modal&&document.querySelector("#card").textContent.includes("改接")'); await p.shot(PART+'_swap'); await p.c('[data-y]'); await p.ok('改接成功','__g.s.lines.length==1&&__g.s.lines[0].item=="ore"&&__g.s.lines[0].to==__g.s.b[2].id'); await p.drag((5,8),(5,7),(8,7),(11,7)); await p.ok('兩條路','__g.s.lines.length==2')
   await p.run('chal'); await p.c('[data-p]'); await p.ok('藍圖','__g.s.perks.length==1&&__g.s.phase=="free"')
   await p.w(700); await p.c('#pw'); await p.w(300); await p.ok('切到前線','__g.front()'); await p.c('[data-k=gun]'); x,y=await p.ev('__g.F.s.path[8]'); await p.tap(x,y); await p.ok('塔不能蓋在路上','__g.s.fort.length==0&&document.querySelector("#ok").hidden'); await p.tower('gun'); await p.w(200); await p.shot(PART+'_front'); await p.c('#ok-y')
-  await p.w(400); await p.ok('戰力 10、扣鋼材、任務完成','__g.F.power()==10&&__g.s.fort.length==1&&__g.s.done==1'); await p.c('[data-a=swap]'); await p.ok('回基地','!__g.front()&&__g.s.b.length==3'); await p.w(300); await p.shot(PART+'_base')
+  await p.w(400); await p.ok('戰力 10、扣鋼材','__g.F.power()==10&&__g.s.fort.length==1&&__g.s.done==0'); await p.c('[data-a=skir]'); await p.ok('第 1 天突襲守得住','(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05);return b.over})()=="win"'); await p.g.wait_for_selector('#card [data-p]'); await p.go(); await p.w(400); await p.ok('任務完成','__g.s.done==1'); await p.c('[data-a=swap]'); await p.ok('回基地','!__g.front()&&__g.s.b.length==3'); await p.w(300); await p.shot(PART+'_base')
   await p.c('#b-help'); await p.w(200); await p.shot(PART+'_help'); await p.go()
-  await p.c('#b-end'); await p.w(300); await p.shot(PART+'_close'); await p.c('[data-f="3"]'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.shot(PART+'_day2'); await p.go(); await p.ok('第 2 天','__g.s.day==2&&__g.s.phase=="main"&&__g.s.fort.length==1')
+  await p.c('#b-end'); await p.w(300); await p.shot(PART+'_close'); await p.c('[data-f="3"]'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.shot(PART+'_drop'); await p.ok('空投三選一','document.querySelectorAll("#card [data-d]").length==3'); await p.g.locator('#card [data-d]').first.click(); await p.ok('只能選一次','__g.s.mod.day==2'); await p.w(300); await p.shot(PART+'_day2'); await p.go(); await p.ok('第 2 天','__g.s.day==2&&__g.s.phase=="main"&&__g.s.fort.length==1')
   await p.ev('__g.s.coins=900;__g.s.stock.steel=60;__g.s.stock.fuel=60'); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.ok('沒研究所不能研發','!__g.s.lab'); await p.go(); await p.build('lab',8,4); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.c('[data-y]'); await p.w(200); await p.shot(PART+'_lab'); await p.ok('研發扣資源','__g.s.lab.id=="big"&&__g.s.stock.steel==40&&__g.s.stock.fuel==50'); await p.go(); await p.ev('for(let i=0;i<500;i++)__g.sim.step(.1)'); await p.ok('解鎖迫擊砲','__g.s.tech.big==1&&__g.F.unlocked("mortar")')
 async def wipe(p):
   await p.open(); await p.ok('沒存檔不顯示','document.querySelector("#b-wipe").hidden'); await p.start('steel'); await p.open(); await p.start('fuel',2); await p.ev('__g.s.day=5;__g.save()'); await p.c('#b-help') if not await p.ev('__g.modal') else await p.go() or await p.c('#b-help')
   await p.c('[data-wipe]'); await p.c('#card [data-n]'); await p.ok('取消回到說明、進度還在','__g.s.day==5&&!!document.querySelector("[data-wipe]")'); await p.c('[data-wipe]'); await p.w(200); await p.shot('wipe_ask'); await p.c('[data-y]'); await p.ok('清掉 2 號、留下 1 號','!localStorage["front-base-v2-2"]&&!!localStorage["front-base-v2-1"]&&!!document.querySelector("#card [data-r]")')
   await p.c('[data-r=steel]'); await p.go(); await p.ok('重新從第 1 天','__g.s.day==1&&__g.s.coins==110&&__g.s.b.length==1'); await p.open(); await p.ok('重開還是第 1 天','JSON.parse(localStorage["front-base-v2-2"]).day==1'); await p.shot('wipe_title'); await p.c('#b-wipe'); await p.c('[data-w="1"]'); await p.c('[data-y]'); await p.ok('標題清掉 1 號','!localStorage["front-base-v2-1"]&&!!localStorage["front-base-v2-2"]'); await p.g.set_viewport_size({'width':390,'height':844}); await p.c('[data-x]'); await p.w(300); await p.shot('wipe_phone')
+async def skir(p):
+  sim='(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05);return b.over})()'
+  await p.open(True); await p.start('steel'); await p.ev('__g.s.day=5;__g.s.phase="pick";__g.s.mod={day:5,k:"loot"};__g.s.tech={big:1};__g.s.coins=900;__g.s.stock={steel:90,fuel:60,plank:60,ammo:60};__g.setView(true)'); await p.c('[data-a=skir]'); await p.ok('沒有塔不能打','!__g.B')
+  await p.ev('__g.s.fort=__g.autoPlace([..."mmmmmm"].map((c,i)=>({k:"mortar",id:700+i,lv:0,paid:50})),__g.F);__g.setView(true);__g.flow()'); await p.w(300); await p.shot('skir_done'); await p.c('#card [data-f]'); await p.w(400); await p.shot('skir_front')
+  await p.c('[data-a=skir]'); await p.ok('只有自己的塔','__g.B.raid.daily&&__g.F.s.mate.length==0'); await p.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&b.z.length<5;i++)b.step(.05)})()'); await p.w(300); await p.shot('skir_fly'); a=await p.ev('[__g.s.coins,__g.s.b.length]'); await p.ok('迫擊砲守不住飛行',sim+'=="lose"'); await p.g.wait_for_selector('#card [data-y]'); await p.shot('skir_lose'); await p.ok('輸了沒損失',f'__g.s.tries==1&&__g.s.coins=={a[0]}&&__g.s.fort.length==6'); await p.go()
+  await p.ev('__g.s.fort=__g.autoPlace([..."gggggggggggggggggg"].map((c,i)=>({k:i<14?"gun":"mortar",id:800+i,lv:0,paid:50})),__g.F);__g.setView(true)'); await p.c('[data-a=skir]'); await p.ok('機槍守住',sim+'=="win"'); await p.g.wait_for_selector('#card [data-p]'); await p.shot('skir_win'); await p.ok('懸賞拿到 2 個零件、不同種','__g.s.won==5&&Object.keys(__g.s.parts).length==2'); await p.c('#card [data-p]'); await p.shot('skir_parts'); await p.c('[data-x]')
+  await p.ev('__g.addPart("ice");__g.addPart("ice");__g.addPart("ice")'); await p.w(300)
+  while await p.ev('__g.modal'): await p.g.locator('#card .btn').last.click(); await p.w(200)
+  x,y=await p.ev('[__g.s.fort[0].x,__g.s.fort[0].y]'); await p.tap(x,y); pw=await p.ev('__g.F.power()'); await p.c('#panel [data-a=part]'); await p.c('#card [data-m="ice,0"]'); await p.shot('skir_fit'); await p.c('#card [data-p="ice,1"]'); await p.ok('合成後裝上，戰力變高',f'__g.s.fort[0].part.k=="ice"&&__g.s.fort[0].part.lv==1&&__g.F.power()>{pw}'); await p.w(400); await p.shot('skir_gem')
+  await p.c('#panel [data-a=x]'); await p.c('[data-a=skir]'); c=await p.ev('__g.s.coins'); await p.ev(sim); await p.g.wait_for_selector('#card [data-go]'); await p.ok('練習不再給獎',f'__g.s.coins=={c}&&Object.values(__g.s.parts).flat().reduce((a,b)=>a+b)<=3'); await p.go(); await p.ev('__g.save()'); await p.open(True); await p.c('#slots [data-n="1"]'); await p.w(400); await p.ok('重開零件還在','__g.s.fort[0].part.k=="ice"&&__g.s.won==5')
+  for n,x,y in(('land',844,390),('phone',390,844)):
+    if await p.ev('__g.modal'): await p.g.locator('#card .btn').last.click()
+    await p.ev('__g.s.won=0;__g.setView(true)'); await p.g.set_viewport_size({'width':x,'height':y}); await p.w(400); await p.ok(n+' 開始突襲按得到','(()=>{const b=document.querySelector("#order [data-a=skir]").getBoundingClientRect(),q=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return q?.dataset.a=="skir"})()'); await p.shot('skir_'+n)
+  await p.ev('__g.s.day=9;__g.s.mod=null;__g.flow()'); await p.w(300); await p.shot('skir_drop_phone')
 async def raid(p):
   await p.open(); await p.start('steel'); await p.week('missile','gun',0); await p.ev('__g.s.fort=[];__g.save()'); await p.open(True); await p.c('#slots [data-n="1"]'); await p.w(400); await p.shot('raid_intro'); await p.go()
   await p.c('[data-a=raid]'); await p.c('[data-y]'); await p.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()'); await p.go(); await p.ok('輸了可重來','__g.s.phase=="raid"&&__g.s.raidTry==1&&!__g.B&&__g.front()')
@@ -51,7 +65,7 @@ async def raid(p):
   await p.w(300); await p.shot('raid_ready'); await p.c('[data-a=raid]'); await p.ok('機器人守另一半','__g.F.s.mate.length==__g.s.fort.length')
   await p.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!(b.wave==5&&b.z.some(z=>z.k=="king"));i++)b.step(.05)})()'); await p.w(400); a=await p.ev('__g.s.stock.ammo'); await p.c('[data-aid=bomb]'); x,y=await p.ev('__g.B.path[8]'); await p.tap(x,y); await p.w(300); await p.shot('raid_fight'); await p.c('[data-a=speed]'); await p.ok('加速','__g.B.speed==2'); await p.ok('空襲扣彈藥',f'__g.s.stock.ammo=={a}-4')
   await p.ev('(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05)})()'); await p.g.wait_for_selector('#card [data-go]',timeout=45000); await p.w(200); await p.shot('raid_win'); await p.ok('贏了','__g.s.phase=="free"&&__g.s.wins==1&&__g.s.bp==1'); await p.go(); await p.c('[data-p]'); await p.w(600)
-  await p.c('#b-end'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.ok('進第 2 週、塔收回庫存','__g.s.day==8&&__g.s.phase=="main"&&__g.s.fort.length==0&&__g.s.store.length==12'); await p.shot('raid_week2'); await p.go(); await p.c('#pw'); c=await p.ev('__g.s.coins'); await p.c('[data-k=missile]'); await p.tower('missile'); await p.c('#ok-y'); await p.w(300); await p.ok('庫存免費重擺',f'__g.s.fort.length==1&&__g.s.store.length==11&&__g.s.coins=={c}'); await p.shot('raid_front2')
+  await p.c('#b-end'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.g.locator('#card [data-d]').first.click(); await p.w(300); await p.ok('進第 2 週、塔收回庫存','__g.s.day==8&&__g.s.phase=="main"&&__g.s.fort.length==0&&__g.s.store.length==12'); await p.shot('raid_week2'); await p.go(); await p.c('#pw'); c=await p.ev('__g.s.coins'); await p.c('[data-k=missile]'); await p.tower('missile'); await p.c('#ok-y'); await p.w(300); await p.ok('庫存免費重擺',f'__g.s.fort.length==1&&__g.s.store.length==11&&__g.s.coins=={c}'); await p.shot('raid_front2')
 async def local(p):
   await p.open(); await p.start('steel'); await p.ev('__g.s.stock.steel=50;__g.s.stock.fuel=0;__g.save()'); await p.c('#b-team'); await p.ok('還沒有隊友','document.querySelector("#card").textContent.includes("機器人")'); await p.c('[data-x]'); await p.open()
   await p.start('fuel',2); await p.open(); await p.c('#slots [data-n="1"]'); await p.w(300)
@@ -62,6 +76,7 @@ async def local(p):
   await p.ev('__g.s.day=4;__g.s.coins=999;__g.s.stock.steel=30'); await p.build('chem',14,6); await p.drag((12,6),(13,6),(14,6)); await p.ok('指揮部可以出貨','__g.s.lines.length==1'); await p.ev('for(let i=0;i<60;i++)__g.sim.step(.1)'); await p.tap(13,6); await p.w(200); await p.c('#panel [data-a=off]'); await p.ok('可以暫停運送','(()=>{const a=__g.s.stock.steel;for(let i=0;i<200;i++)__g.sim.step(.1);return __g.s.lines[0].off&&__g.s.stock.steel==a})()'); await p.shot('local_off'); await p.g.set_viewport_size({'width':844,'height':390}); await p.w(400); await p.shot('local_off_s'); await p.ok('手機橫放面板按得到','(()=>{const p=document.querySelector("#panel"),r=p.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1})()'); await p.g.set_viewport_size({'width':1180,'height':820}); await p.w(400); await p.c('#panel [data-a=off]'); await p.c('#panel [data-a=x]'); await p.drag((12,7),(13,7),(14,7)); await p.ev('__g.s.stock.fuel=30;for(let i=0;i<200;i++)__g.sim.step(.1)'); await p.ok('化工廠做出燃燒彈','__g.s.b.find(b=>b.k=="chem").out>0'); await p.tap(14,6); await p.w(200); await p.shot('local_chem')
 async def land(p):
   await p.open(); await p.start('fuel'); await p.ev('__g.s.day=8;__g.s.phase="main";__g.s.coins=2000;__g.s.stock={plank:90,fuel:99,steel:50};__g.save()'); await p.open(); await p.c('#slots [data-n="1"]'); await p.w(300)
+  await p.g.locator('#card [data-d]').first.click(); await p.w(200); await p.ev('__g.s.coins=2000;__g.s.stock.plank=90')
   while await p.ev('__g.modal'): await p.shot('land_day8'); await p.go(); await p.w(200)
   await p.c('#b-land'); await p.w(200); await p.shot('land_list'); await p.c('[data-open=farm]'); await p.c('[data-y]'); await p.w(500); await p.ok('開墾農場','__g.s.lands.length==1&&__g.s.coins==1850&&__g.s.stock.plank==70&&__g.A.land=="farm"'); await p.w(400); await p.shot('land_farm0')
   await p.build('drill',9,5) if False else None
@@ -104,7 +119,7 @@ async def depot(p): # 重現：指揮部旁邊擠滿，兵工廠接不到燃料
 async def net(b):
   A=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'甲'); B=P(await (await b.new_context(viewport={'width':820,'height':560})).new_page(),'乙')
   for p,r,args in((A,'steel',('missile','gun')),(B,'fuel',('tesla','fire'))): await p.open(); await p.start(r); await p.week(*args)
-  await B.ev('__g.s.day=3;__g.s.phase="main";__g.save()') # 乙還在第 3 天，也能來幫忙
+  await A.ev('__g.s.fort[0].part={k:"ice",lv:1};__g.save()'); await B.ev('__g.s.mod={day:3,k:"cash"};__g.s.fort[1].part={k:"twin",lv:2};__g.s.day=3;__g.s.phase="main";__g.save()') # 乙還在第 3 天，也能來幫忙
   await A.ev('__g.s.stock.steel=90'); await A.c('#b-team'); await A.c('[data-give=steel][data-n="20"]'); await A.ok('沒連線先待寄','__g.s.outbox.length==1'); await A.c('[data-host]'); await A.g.wait_for_selector('.code',timeout=30000); code=await A.g.inner_text('.code')
   await B.c('#b-team'); await B.g.fill('#room',code); s0=await B.ev('__g.s.stock.steel'); await B.c('[data-join]')
   for p in(A,B): await p.g.wait_for_function('__g.net.peer',timeout=30000)
@@ -114,6 +129,7 @@ async def net(b):
   await A.ev('__g.setView(true)'); await A.w(900)
   if await A.ev('__g.modal'): await A.go()
   await A.ok('看得到隊友砲塔','__g.F.s.mate.length>=11&&__g.F.s.mate.every(d=>["tesla","fire"].includes(d.k))&&!__g.F.s.mate.some(d=>__g.s.fort.some(o=>o.x==d.x&&o.y==d.y))')
+  await A.ok('看得到隊友的零件','__g.F.s.mate.some(d=>d.part?.k=="twin"&&d.part.lv==2)'); await B.ok('對方也看得到','__g.F.s.mate.some(d=>d.part?.k=="ice")')
   if await B.ev('__g.modal'): await B.go()
   await A.c('[data-a=raid]'); await B.g.wait_for_selector('#card [data-y]'); await B.shot('net_ask'); await B.c('#card [data-y]'); await A.g.wait_for_function('__g.B'); await B.ok('乙是跟隨端','__g.B.remote'); await A.ok('甲是主機','!__g.B.remote')
   await A.ev('__g.B.raid.x=900'); await A.g.wait_for_function('__g.B.z.length>3',timeout=30000); await B.w(700); await B.ok('乙看得到殭屍','__g.B.z.length>2'); say('兩邊位置差',await A.ev('__g.B.z[0].x.toFixed(2)'),await B.ev('__g.B.z[0].x.toFixed(2)'))
@@ -136,6 +152,6 @@ async def main():
   async with async_playwright() as pw:
     b=await (pw.webkit if PART=='safari' else pw.chromium).launch()
     if PART=='net': await net(b)
-    else: await {'wipe':wipe,'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'depot':depot,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
+    else: await {'wipe':wipe,'skir':skir,'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'depot':depot,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
     await b.close(); say('完成')
 asyncio.run(main())

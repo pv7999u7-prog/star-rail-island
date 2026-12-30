@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { sizeOf, ITEMS, KINDS, TOWERS, key } from './sim.js?v=13';
-import { ICON } from './icons.js?v=13';
+import { sizeOf, ITEMS, KINDS, TOWERS, PARTS, key } from './sim.js?v=14';
+import { ICON } from './icons.js?v=14';
 let W = 14, H = 10; // 目前這張地圖的大小，換地圖時會變
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
@@ -123,13 +123,16 @@ function decoration(k) {
 }
 // 卡通殭屍：綠皮膚、破衣服、手往前伸
 function zombie(k) {
-  const K = new Kit(), skin = { walk: 0x8fc46a, run: 0xb7cf5e, big: 0x6fa58a, king: 0x9a7fc9, racer: 0xc9d85a, doctor: 0x7fc9a4 }[k], cloth = { walk: 0x4f6fa8, run: 0xd97b3a, big: 0x7a5a48, king: 0x8a2f4a, racer: 0xd9583f, doctor: 0xf2f2ee }[k], fat = k === 'big' || k === 'king' || k === 'doctor' ? 1.35 : 1;
+  const K = new Kit(), skin = { walk: 0x8fc46a, run: 0xb7cf5e, big: 0x6fa58a, king: 0x9a7fc9, racer: 0xc9d85a, doctor: 0x7fc9a4, mini: 0xb9e06a, shield: 0x86b478, fly: 0xb39adf, split: 0xe39a86 }[k], cloth = { walk: 0x4f6fa8, run: 0xd97b3a, big: 0x7a5a48, king: 0x8a2f4a, racer: 0xd9583f, doctor: 0xf2f2ee, mini: 0xe9b93c, shield: 0x5a5f86, fly: 0x4a3a6a, split: 0x9a4a5a }[k], fat = k === 'big' || k === 'king' || k === 'doctor' ? 1.35 : 1;
   for (const x of [-1, 1]) K.add(G.box(.1, .24, .11), 0x4a4458, x * .075 * fat, .12, x * .04).add(G.box(.08, .08, .34), skin, x * .16 * fat, .42 + x * .03, .17).add(G.box(.09, .1, .12), cloth, x * .16 * fat, .42, .03);
   K.add(G.box(.25 * fat, .28, .18 * fat), cloth, 0, .37, 0).add(G.box(.09, .08, .19 * fat), skin, .05, .3, .005).add(G.box(.27, .25, .25), skin, 0, .63, .02).add(G.box(.28, .06, .26), 0x4a5a3a, 0, .77, .0).add(G.box(.08, .1, .1), 0x4a5a3a, -.08, .82, .02);
   K.add(G.ball(.055), 0xffffff, -.07, .65, .145).add(G.ball(.042), 0xffffff, .07, .64, .145).add(G.ball(.02), 0x222233, -.07, .65, .196).add(G.ball(.02), 0x222233, .07, .64, .185).add(G.box(.13, .035, .02), 0x3a2a35, 0, .55, .147).add(G.box(.03, .035, .025), 0xffffff, .03, .56, .15);
   if (k === 'run' || k === 'racer') K.add(G.box(.29, .05, .27), k === 'run' ? C.red : 0xffffff, 0, .73, .02);
   if (k === 'racer') K.add(G.box(.04, .28, .19), C.gold, 0, .37, .003).add(G.cone(.1, .3, 5), 0xffd45e, -.1, .3, -.2, [-1.9, 0, 0]).add(G.cone(.1, .3, 5), 0xff8a2a, .1, .3, -.2, [-1.9, 0, 0]);
   if (k === 'doctor') { for (const x of [-.07, .07]) K.add(G.cyl(.075, .075, .03, 10), 0x3b3f63, x, .65, .15, [1.571, 0, 0]).add(G.cyl(.055, .055, .035, 10), 0x9fe0ff, x, .65, .155, [1.571, 0, 0]); K.add(G.cyl(.05, .07, .16, 7), 0x8a5fc9, .24, .46, .36).add(G.box(.3, .1, .26), 0xf2f2ee, 0, .8, 0); }
+  if (k === 'shield') K.add(G.box(.42, .5, .05), 0xaab2d0, 0, .4, .38).add(G.box(.06, .4, .06), C.gold, 0, .4, .39).add(G.box(.32, .06, .06), C.gold, 0, .45, .39).add(G.box(.3, .1, .28), 0x8790a6, 0, .77, .02);
+  if (k === 'fly') for (const x of [-1, 1]) K.add(G.box(.46, .03, .24), 0x7a5fa8, x * .34, .52, -.12, [0, 0, x * .45]).add(G.box(.26, .03, .16), 0x9a80c8, x * .6, .7, -.14, [0, 0, x * .9]);
+  if (k === 'split') K.add(G.box(.03, .7, .3), 0xffffff, 0, .45, .01, [0, 0, .12]);
   if (k === 'big') K.add(G.cyl(.17, .18, .1, 8), C.gold, 0, .8, .02).add(G.box(.2, .02, .12), C.gold, 0, .76, .17);
   if (k === 'king') { K.add(G.cyl(.17, .15, .08, 8), 0xffc94d, 0, .84, .02); for (let i = 0; i < 6; i++) K.add(G.cone(.04, .13, 4), 0xffc94d, Math.cos(i * 1.05) * .14, .93, .02 + Math.sin(i * 1.05) * .14); K.add(G.box(.34, .4, .03), 0xb23a58, 0, .32, -.15, [.15, 0, 0]); }
   return K.mesh().geometry;
@@ -257,7 +260,7 @@ export class View {
   sync(sim) {
     const s = sim.s, keep = new Set();
     for (const o of [...s.b, ...s.decos]) {
-      keep.add(o.id); if (this.objs.has(o.id)) continue;
+      keep.add(o.id); if (this.objs.has(o.id)) { this.objs.get(o.id).userData.o = o; continue; }
       const m = o.k in KINDS || o.k === 'hq' ? building(sim.s.front ? 'castle' : o.k, sim.raw(o.x, o.y)) : decoration(o.k), st = sizeOf(o) === 2 ? .5 : 0; if (o.k !== 'hq' && st) m.userData.big = 1.95;
       m.position.set(wx(o.x) + st, 0, wz(o.y) + st); m.userData.born = this.fresh ? this.time : -9; m.userData.o = o;
       if (KINDS[o.k]?.out || o.k === 'drill') { const sp = m.userData.bub = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.setScalar(.52); sp.position.set(.3, 1.35, 0); sp.visible = false; sp.renderOrder = 5; m.add(sp); }
@@ -315,13 +318,14 @@ export class View {
     else { this.puff(bx, .8, bz, 0xffffff, .16, .4); this.boom(e.x, e.y, e.d.k === 'missile' ? 18 : 8, e.d.k === 'burn' ? [0xff8a2a, 0xe0483a, 0xffd45e] : undefined); }
   }
   tracer(hot) { this.tr ||= []; let t = this.tr.find(x => !x.visible); if (!t) { t = new THREE.Mesh(G.box(.035, .035, 1), new THREE.MeshBasicMaterial({ color: 0xfff0a0 })); this.scene.add(t); this.tr.push(t); } t.material.color.set(hot ? 0xff4d88 : 0xfff0a0); return t; }
+  hop(e) { const t = this.tracer(), X = wx(e.x), Z = wz(e.y), X2 = wx(e.x2), Z2 = wz(e.y2); t.position.set((X + X2) / 2, .6, (Z + Z2) / 2); t.scale.set(1.6, 1.6, Math.hypot(X2 - X, Z2 - Z)); t.rotation.y = Math.atan2(X2 - X, Z2 - Z); t.visible = true; t.userData.t = .1; this.puff(X2, .6, Z2, 0xb58cff, .12, .2); }
   boom(x, y, n = 14, c = [0xffd45e, 0xff8a2a, 0x8a8490]) { for (let i = 0; i < n; i++) this.puff(wx(x) + (Math.random() - .5) * 1.2, .2 + Math.random() * .5, wz(y) + (Math.random() - .5) * 1.2, c[i % c.length], .16, .8); }
   zombies(B, dt) {
     this.zm ||= new Map(); this.zg ||= {}; const live = new Set(), T = this.time;
     if (B) for (const z of B.z) {
       live.add(z.id); let m = this.zm.get(z.id);
-      if (!m) { m = new THREE.Mesh(this.zg[z.k] ||= zombie(z.k), ZMAT); m.castShadow = true; m.scale.setScalar({ walk: 1.3, run: 1.2, big: 1.7, king: 2.5, racer: 2, doctor: 2.2 }[z.k]); const b = new THREE.Mesh(this.bg ||= G.box(.5, .05, .05), new THREE.MeshBasicMaterial({ color: 0xff5a4d })); b.position.y = 1.02; b.visible = false; m.add(b); this.scene.add(m); this.zm.set(z.id, m); }
-      const ice = z.ice > 0, w = ice ? 0 : T * (z.k === 'run' || z.k === 'racer' ? 13 : 7) + z.id; m.position.set(wx(z.x) + z.off * (z.fy ? 1 : 0), Math.abs(Math.sin(w)) * .06, wz(z.y) + z.off * (z.fx ? 1 : 0)); if (z.fx !== undefined) m.rotation.y = Math.atan2(z.fx, z.fy); m.rotation.z = Math.sin(w) * .13; m.material = z.flash > 0 ? ZHIT : ice ? ZICE : ZMAT;
+      if (!m) { m = new THREE.Mesh(this.zg[z.k] ||= zombie(z.k), ZMAT); m.castShadow = true; m.scale.setScalar({ walk: 1.3, run: 1.2, big: 1.7, king: 2.5, racer: 2, doctor: 2.2, mini: .85, shield: 1.4, fly: 1.25, split: 1.5 }[z.k]); const b = new THREE.Mesh(this.bg ||= G.box(.5, .05, .05), new THREE.MeshBasicMaterial({ color: 0xff5a4d })); b.position.y = 1.02; b.visible = false; m.add(b); this.scene.add(m); this.zm.set(z.id, m); }
+      const ice = z.ice > 0, w = ice ? 0 : T * (z.k === 'run' || z.k === 'racer' ? 13 : 7) + z.id; m.position.set(wx(z.x) + z.off * (z.fy ? 1 : 0), Math.abs(Math.sin(w)) * .06 + (z.k === 'fly' ? .55 + Math.sin(T * 5 + z.id) * .08 : 0), wz(z.y) + z.off * (z.fx ? 1 : 0)); if (z.fx !== undefined) m.rotation.y = Math.atan2(z.fx, z.fy); m.rotation.z = Math.sin(w) * .13; m.material = z.flash > 0 ? ZHIT : ice ? ZICE : ZMAT;
       const b = m.children[0], q = Math.max(0, z.hp / z.max); b.visible = q < 1; b.scale.x = q || .01;
     }
     for (const [id, m] of this.zm) if (!live.has(id)) { this.scene.remove(m); this.zm.delete(id); }
@@ -331,6 +335,8 @@ export class View {
     this.time += dt; const T = this.time;
     for (const m of this.objs.values()) {
       const u = m.userData, a = T - u.born, b = u.o; const sc = a < .35 ? 1 + Math.sin(a / .35 * Math.PI) * .18 * (1 - a / .35) - (1 - Math.min(1, a / .15)) * .5 : 1;
+      const pk = b.part ? b.part.k + b.part.lv : ''; if ((u.pk || '') !== pk) { u.pk = pk; if (u.gem) m.remove(u.gem); u.gem = null; if (pk) { u.gem = new THREE.Mesh(this.gg ||= new THREE.OctahedronGeometry(.15), new THREE.MeshLambertMaterial({ color: PARTS[b.part.k].color, emissive: PARTS[b.part.k].color, emissiveIntensity: .35, flatShading: true })); u.gem.scale.setScalar(1 + b.part.lv * .25); m.add(u.gem); } } // 裝了零件的塔上面有寶石
+      if (u.gem) { u.gem.position.set(0, 1.25 + Math.sin(T * 2.5) * .04, 0); u.gem.rotation.y = T * 2; }
       if (u.head) { u.kick = Math.max(0, (u.kick || 0) - dt); u.head.position.y = .32 - u.kick * .4; }
       const bg = u.big || 1; m.scale.set(bg * sc * (1 + (TOWERS[b.k] ? (b.lv || 0) * .1 : 0)), bg * sc * (b.busy ? 1 + Math.sin(T * 7 + b.id) * .018 : 1), bg * sc);
       if (u.spin && (b.busy || b.k === 'hq')) u.spin.rotation[u.axis] += dt * (b.k === 'hq' ? .8 : 2.4 + (b.lv || 0) * 1.4);

@@ -62,4 +62,13 @@ export const ICON = {
   port: S(`<path d="M2 35c5-4 8-4 12 0s8 4 12 0 8-4 12 0 6 3 8 1v8H2z" fill="#59bde0"/><path d="M7 32l4-9h27l-4 9z" fill="#d9583f"/><rect x="14" y="15" width="9" height="8" fill="#e9b93c"/><rect x="24" y="11" width="9" height="12" fill="#4fa35a"/>`),
   depot: S(`<path d="M5 41V20L24 9l19 11v21z" fill="#6f7d4a"/><path d="M3 21L24 8l21 13" fill="none" stroke="#4d5933" stroke-width="4"/><rect x="13" y="24" width="22" height="17" fill="#3b3f63"/><rect x="15" y="31" width="9" height="10" fill="#d99a4e"/><rect x="25" y="33" width="8" height="8" fill="#c3cede"/><path d="M36 13V3l8 3-8 3" fill="#d9583f"/>`),
 };
+ICON.twin = S(`<rect x="6" y="13" width="30" height="8" rx="2" fill="#5a5f86"/><rect x="6" y="27" width="30" height="8" rx="2" fill="#5a5f86"/><rect x="4" y="9" width="12" height="30" rx="4" fill="#6f7d4a"/><path d="M36 11l9 6-9 6zM36 25l9 6-9 6z" fill="#ffc94d"/>`);
+ICON.pierce = S(`<path d="M6 7l18-4 18 4v14c0 12-8 20-18 24C14 41 6 33 6 21z" fill="#aab2d0"/><path d="M24 3v42C14 41 6 33 6 21V7z" fill="#dfe7f2"/><path d="M3 42L26 19l-4-5 17-6-6 17-5-4L8 46z" fill="#d9583f"/>`);
+ICON.air = S(`<path d="M24 3c5 5 7 10 7 17v13H17V20c0-7 2-12 7-17z" fill="#e6e2d4"/><path d="M24 3c3 3 5 6 6 10H18c1-4 3-7 6-10z" fill="#d9583f"/><path d="M17 23L8 34h9zM31 23l9 11h-9z" fill="#5a5f86"/><path d="M19 34h10l-5 12z" fill="#ff8a2a"/>`);
+ICON.crate = S(`<path d="M6 17C6 2 42 2 42 17l-18 11z" fill="#d9583f"/><path d="M16 17C16 4 32 4 32 17l-8 11z" fill="#fff1d6"/><path d="M7 17l11 11M41 17L30 28" stroke="#3b3f63" stroke-width="2"/><rect x="13" y="27" width="22" height="18" rx="2" fill="#d99a4e"/><path d="M13 36h22M24 27v18" stroke="#8d5a30" stroke-width="3"/>`);
+{ const add = (k, back, on) => { ICON['foe_' + k] = ICON.zed.replace(/(<svg[^>]*>)/, '$1' + back).replace('</svg>', on + '</svg>'); };
+  add('walk', '', ''); add('run', '', '<rect x="8" y="11" width="32" height="5" fill="#e0483a"/><path d="M1 24h6M1 32h6" stroke="#fff" stroke-width="3"/>');
+  add('mini', '', '<circle cx="39" cy="38" r="8" fill="#b9e06a"/><circle cx="36.500" cy="37" r="2" fill="#23222e"/><circle cx="41.500" cy="37" r="2" fill="#23222e"/>');
+  add('shield', '', '<path d="M22 25h23v8c0 7-5 11-11.500 14C27 44 22 40 22 33z" fill="#aab2d0" stroke="#5a5f86" stroke-width="2"/><path d="M33.500 29v13M27 35h13" stroke="#e9b93c" stroke-width="3"/>');
+  add('fly', '<path d="M12 22L0 8v22zM36 22L48 8v22z" fill="#7a5fa8"/>', ''); add('split', '', '<path d="M25 6l-4 9 6 7-5 8 4 7-3 6" stroke="#fff" stroke-width="3" fill="none"/>'); }
 ICON.smelt2 = ICON.smelt; ICON.refine2 = ICON.refine;

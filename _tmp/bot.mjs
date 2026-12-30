@@ -1,6 +1,6 @@
 // 電腦試玩：兩種基地一起過 4 週，檢查訂單做得到、戰力目標蓋得到、決戰難度合理
-import { Sim, newState, frontState, KINDS, TOWERS, ROLES, WEEK, dow, weekOf, powerGoal, sendGoal, labGoal, powerOf, autoPlace, frontMap, TECHS, migrate } from '../sim.js?v=13';
-import { Battle } from '../battle.js?v=13';
+import { Sim, newState, frontState, KINDS, TOWERS, ROLES, WEEK, dow, weekOf, powerGoal, sendGoal, labGoal, powerOf, autoPlace, frontMap, TECHS, migrate, skirOf, foesOf, dropsOf, takeDrop, dropReady, lootPart, mergePart, fitPart, addPart, PARTS } from '../sim.js?v=14';
+import { Battle } from '../battle.js?v=14';
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } };
 class Player {
   constructor(role, tier) { this.s = newState(role); this.g = new Sim(this.s); this.R = ROLES[role]; this.tier = tier; this.log = []; this.fronts(); }
@@ -33,10 +33,14 @@ class Player {
   labs() { const hold = !this.s.tech.top && this.s.tech.big && !this.s.lab && this.s.day > 5, lx = this.s.lines.find(l => l.from === 1 && this.g.itemOf(l) === this.R.Q); if (lx) lx.off = hold; if (hold && this.g.techError('top').startsWith('倉庫')) { for (let i = 0; i < 1200 && this.g.techError('top'); i++) this.g.step(.1); } if (hold) ok(this.g.research('top'), '第三階研發不了：' + this.g.techError('top')); if (lx) lx.off = false; for (const id of ['big', 'dmg', 'top', 'spd', 'prod', 'rng', 'dmg', 'hq']) if ((id !== 'dmg' || (this.s.tech.dmg || 0) < weekOf(this.s.day) + 1) && !this.g.techError(id)) return this.g.research(id); }
 }
 const fight = (s, mate, tech, week, help) => { const f = new Sim(frontState(structuredClone(s), week)); f.s.mate = autoPlace(mate, f).map((d, i) => ({ ...d, id: 'm' + i, mate: true })); f.s.mateTech = tech; f.index(); const b = new Battle(f, week); let n = 0, w = 0; while (!b.over && n++ < 20000) { b.step(.05); if (help && (w -= .05) < 0) { w = .3; const z = b.z.slice().sort((a, c) => c.p - a.p)[0]; if (z) { b.tap(z); b.support('bomb', z.x, z.y); b.support('ice', z.x, z.y); } } } return { r: b.over, hp: b.hp, m: +(b.t / 60).toFixed(1), w: b.wave + 1 }; };
+// 每日突襲：只靠自己的塔
+const daily = (s, m = {}) => { const f = new Sim(frontState(structuredClone(s))); f.s.mate = []; f.index(); const r = { ...skirOf(s), tries: 0, ...m }, b = new Battle(f, weekOf(s.day), () => {}, r); let n = 0; while (!b.over && n++ < 9000) b.step(.05); return { r: b.over, hp: b.hp, m: Math.round(b.t) }; };
+const times = [];
 for (const tier of [0, 2]) {
   const A = new Player('steel', tier), B = new Player('fuel', tier);
   for (let d = 1; d <= 28; d++) {
     for (const p of [A, B]) { p.day(); if (p.s.phase !== 'raid') p.build(); }
+    if (dow(d) < 7) for (const p of [A, B]) { const r = daily(p.s); times.push(r.m); ok(r.r === 'win', `${p.s.role} 第${d}天突襲（${foesOf(d)[0]}）達標還輸`); ok(r.m < 150, `第${d}天突襲太久 ${r.m} 秒`); ok(daily({ ...p.s, fort: [] }).r === 'lose', `第${d}天沒有塔也守住`); }
     for (const [p, q] of [[A, B], [B, A]]) { const n = sendGoal(d); if (n) { let w = 0; while ((p.s.stock[p.R.P] || 0) < n && w++ < 40) for (let i = 0; i < 100; i++) p.g.step(.1); const g = p.g.send(p.R.P, n); ok(g && g.n === n, `${p.s.role} 第${d}天寄不出 ${n}`); ok(q.g.receive(g), '收件失敗'); ok(!q.g.receive(g), '重複收件沒擋'); } }
     if (dow(d) === 7) {
       const w = weekOf(d), a = A.s, c = B.s, hv = l => l.slice(0, Math.max(1, Math.round(l.length * .35))), full = fight(a, c.fort, c.tech, w, false), help = fight(a, c.fort, c.tech, w, true), hf = fight({ ...a, fort: hv(a.fort) }, hv(c.fort), c.tech, w, false), none = fight({ ...a, fort: [] }, [], {}, w, true), solo = fight(a, a.fort, a.tech, w, false), soloB = fight(c, c.fort, c.tech, w, false);
@@ -48,7 +52,7 @@ for (const tier of [0, 2]) {
   }
 }
 // 四塊新土地：各蓋一條生產線，確認貨會回到倉庫、離線也會算
-import { LANDS } from '../sim.js?v=13';
+import { LANDS } from '../sim.js?v=14';
 for (const role of ['steel', 'fuel']) {
   const s = newState(role), g = new Sim(s); s.day = 30; s.coins = 99999; for (const i of ['plank', 'steel', 'fuel', 'ration', 'chip']) s.stock[i] = 500; ok(new Sim({ ...newState(role), day: 4, coins: 9999 }).landError('farm'), '太早就能開墾');
   const line = (h, a, b) => { let m; for (const c of h.cells(b)) { const r = h.extend(a, [], ...c, 40); if (r?.done && (!m || r.path.length < m.path.length)) m = r; } const l = m && h.addLine(a, b, m.path, m.z); ok(l, `${h.land} 接不到 ${a.k}→${b.k}`); return l; };
@@ -58,6 +62,15 @@ for (const role of ['steel', 'fuel']) {
     ok(!h.place('lab', 0, 9) && !h.place('lab', 8, 5), '研究所不該蓋在新土地'); const n = s.stock[item]; for (let i = 0; i < 1200; i++) g.step(.1); ok(s.stock[item] > n, `${id} 沒產出 ${item}`); console.log(role, LANDS[id].name, '2 分鐘', item, s.stock[item] - n);
   }
   const c = JSON.parse(JSON.stringify(s)), q = new Sim(c), n = c.stock.ration; ok(q.subs.length === 4 && q.subs[0].s.lines.length === 2, '存檔讀回土地不見'); q.offline(1); ok(c.stock.ration > n, '離線沒生產');
+}
+{ // 突襲剋制、零件、空投
+  console.log('突襲秒數', Math.min(...times), '～', Math.max(...times)); for (let w = 1; w < 6; w++) ok(new Set([1, 2, 3, 4, 5, 6].map(i => foesOf(w * 7 - 7 + i)[0])).size === 6, `第${w}週敵人沒輪齊`);
+  const army = (role, day, k, tech = { big: 1 }, part) => { const s = newState(role); s.day = day; s.tech = tech; const l = []; while (powerOf(l, tech) < powerGoal(day)) l.push({ k }); s.fort = autoPlace(l, new Sim(frontState(s))).map((o, i) => ({ ...o, lv: 0, id: i, part: part && { k: part, lv: 1 } })); return daily(s); };
+  ok(army('steel', 4, 'gun').r === 'lose', '盾牌擋不住機槍'); ok(army('steel', 4, 'mortar').r === 'win', '迫擊砲打不贏盾牌'); ok(army('steel', 4, 'gun', { big: 1 }, 'pierce').r === 'win', '破甲彈沒用'); ok(army('steel', 5, 'mortar').r === 'lose', '迫擊砲打得到飛行'); ok(army('steel', 5, 'mortar', { big: 1 }, 'air').r === 'win', '對空彈沒用'); ok(army('steel', 5, 'gun').r === 'win', '機槍守不住飛行');
+  const s = newState('steel'); s.fort = [{ id: 5, k: 'gun', x: 1, y: 1, lv: 0, paid: 30 }]; const got = new Set(); for (let i = 0; i < 7; i++) got.add(lootPart(s).k); ok(got.size === 7, '前 7 個零件沒有都不同'); addPart(s, 'ice'); ok(mergePart(s, 'ice', 0).lv === 1 && s.parts.ice.join() === '0,1,0' && !mergePart(s, 'ice', 0), '合成不對');
+  const d = s.fort[0]; ok(fitPart(s, d, 'ice', 1) && d.part.k === 'ice' && s.parts.ice[1] === 0, '裝不上'); ok(fitPart(s, d, 'twin', 0) && s.parts.ice[1] === 1, '換零件沒拿回舊的'); ok(!fitPart(s, d, 'ice', 2), '沒有的也能裝'); const g = new Sim(frontState(s)); g.remove(g.s.decos[0]); ok(s.parts.twin[0] === 1 && !s.fort.length, '拆塔沒退零件');
+  for (const k in PARTS) { const f = new Sim(frontState(newState('steel'))), a = f.towerStats({ k: 'gun', part: { k, lv: 0 } }), b = f.towerStats({ k: 'gun' }); ok(JSON.stringify(a) !== JSON.stringify(b), k + ' 沒有效果'); for (const t in TOWERS) if (TOWERS[t].range) { const v = f.towerStats({ k: t, part: { k, lv: 2 } }); ok(v.dmg > 0 && v.every > 0 && v.range > 0, t + k + ' 數值壞了'); } }
+  for (const role of ['steel', 'fuel']) for (let day = 1; day < 40; day++) { const s = newState(role); s.day = day; if (day === 1 || dow(day) === 7) { ok(!dropReady(s), '不該有空投'); continue; } const l = dropsOf(s); ok(new Set(l).size === 3, '空投重複'); for (const k of l) { const c = structuredClone(s); ok(takeDrop(c, k) && !takeDrop(c, k), '空投拿不到或能拿兩次'); ok(new Sim(c).boost() >= new Sim(s).boost(), k); ok(skirOf(c).x >= skirOf(s).x, k); } }
 }
 { // 產量規則：同等級剛好、和路長無關、單人自給自足、隊友寄料能多開一座
   const near = (a, b, m) => ok(Math.abs(a - b) <= b * .06, `${m}：${a.toFixed(1)}，應該是 ${b}`), mk = role => { const s = newState(role), g = new Sim(s); s.day = 9; s.coins = 99999; g.ev = () => ({}); return [s, g]; };
