@@ -11,12 +11,13 @@
 - 每日突襲（`FOES`、`skirOf`）：六種敵人每週輪一次、各有剋制，只用自己的塔守 2 波，輸了無損失、每日首勝拿零件
 - 改造零件（`PARTS`）：7 種 × 3 級，一塔一個，兩個同級合成；每週決戰給 2 級零件
 - 空投（`DROPS`）：第 2 天起每天三選一，兩個安全、一個冒險
+- 主基地分區開放（`ZONES`，第 1～6 天每天一塊，原料和它的工廠同一天來）；`PLOTS` 是虛線框建議位置；`Sim.move()` 免費搬家並自動重接道路
 - `sim.js` 資源建設、每日訂單、每日戰力目標、寄送、每週殭屍強度，數值都在檔案最上方
 - `battle.js` 決戰；`Battle` 在房主那台計算，`Remote` 是隊友那台照著顯示
 - `net.js` 兩機連線（4 碼房號，Firebase 牽線＋直連），和星光勇者共用同一個 Firebase 專案
 - `view.js` 3D 畫面，`game.js` 操作與流程，`icons.js` 圖示
 - `_tmp/bot.mjs` 電腦試玩 4 週：訂單、戰力目標、決戰難度
-- `_tmp/ui.py <skir|wipe|base|safari|raid|land|local|net|size|zoom|flow|depot> <輸出資料夾>` 介面測試；`net` 會真的連線，請單獨跑
-- 改 JS／CSS 後，把所有 `?v=14` 一起換成新數字
+- `_tmp/ui.py <grow|skir|wipe|base|safari|raid|land|local|net|size|zoom|flow|depot> <輸出資料夾>` 介面測試；`net` 會真的連線，請單獨跑
+- 改 JS／CSS 後，把所有 `?v=15` 一起換成新數字
 
 Three.js 為 MIT 授權。

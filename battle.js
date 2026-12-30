@@ -1,5 +1,5 @@
 // 塔防決戰：殭屍沿著蜿蜒的路走向主堡（不含畫面）
-import { TOWERS, raidOf, powerOf, key } from './sim.js?v=14';
+import { TOWERS, raidOf, powerOf, key } from './sim.js?v=15';
 export const ZOMBIES = {
   walk: { hp: 40, v: .8, hit: 1, coin: 2 }, run: { hp: 28, v: 1.45, hit: 1, coin: 2 }, big: { hp: 190, v: .55, hit: 3, coin: 6 },
   king: { hp: 1500, v: .42, hit: 999, coin: 80, boss: '殭屍王', tip: '血非常厚' },

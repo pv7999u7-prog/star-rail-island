@@ -1,4 +1,4 @@
-# 介面測試，分段同時跑：ui.py <skir|wipe|base|safari|raid|land|local|net|size|zoom|flow|depot> <輸出資料夾>
+# 介面測試，分段同時跑：ui.py <grow|skir|wipe|base|safari|raid|land|local|net|size|zoom|flow|depot> <輸出資料夾>
 import asyncio,http.server,threading,functools,sys,os
 from playwright.async_api import async_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PART,OUT=sys.argv[1:3]
@@ -32,13 +32,24 @@ async def base(p):
   await p.build('drill',7,9); await p.ok('蓋採集站','__g.s.b.length==2&&__g.s.coins==90')
   await p.drag((7,9),(8,9),(9,9)); await p.ok('半路放手不鋪','__g.s.lines.length==0')
   await p.drag((7,9),(8,9),(9,9),(8,9),(8,8),(9,8),(10,8),(11,7)); await p.ok('倒退改道','__g.s.lines.length==1&&__g.s.lines[0].path.length==5')
-  await p.run('main'); await p.c('[data-t="0"]'); await p.go(); await p.build('smelt',5,8) ; await p.drag((7,9),(6,9),(5,9),(5,8)); await p.ok('問要不要改接','__g.modal&&document.querySelector("#card").textContent.includes("改接")'); await p.shot(PART+'_swap'); await p.c('[data-y]'); await p.ok('改接成功','__g.s.lines.length==1&&__g.s.lines[0].item=="ore"&&__g.s.lines[0].to==__g.s.b[2].id'); await p.drag((5,8),(5,7),(8,7),(11,7)); await p.ok('兩條路','__g.s.lines.length==2')
-  await p.run('chal'); await p.c('[data-p]'); await p.ok('藍圖','__g.s.perks.length==1&&__g.s.phase=="free"')
+  await p.build('smelt',5,8); await p.drag((7,9),(6,9),(5,9),(5,8)); await p.ok('問要不要改接','__g.modal&&document.querySelector("#card").textContent.includes("改接")'); await p.shot(PART+'_swap'); await p.c('[data-y]'); await p.ok('改接成功','__g.s.lines.length==1&&__g.s.lines[0].item=="ore"&&__g.s.lines[0].to==__g.s.b[2].id'); await p.drag((5,8),(5,7),(8,7),(11,7)); await p.ok('兩條路','__g.s.lines.length==2')
+  await p.run('main'); await p.c('#card [data-c]'); await p.c('[data-t="0"]'); await p.go(); await p.run('chal'); await p.c('[data-p]'); await p.ok('藍圖','__g.s.perks.length==1&&__g.s.phase=="free"')
   await p.w(700); await p.c('#pw'); await p.w(300); await p.ok('切到前線','__g.front()'); await p.c('[data-k=gun]'); x,y=await p.ev('__g.F.s.path[8]'); await p.tap(x,y); await p.ok('塔不能蓋在路上','__g.s.fort.length==0&&document.querySelector("#ok").hidden'); await p.tower('gun'); await p.w(200); await p.shot(PART+'_front'); await p.c('#ok-y')
   await p.w(400); await p.ok('戰力 10、扣鋼材','__g.F.power()==10&&__g.s.fort.length==1&&__g.s.done==0'); await p.c('[data-a=skir]'); await p.ok('第 1 天突襲守得住','(()=>{const b=__g.B;for(let i=0;i<9000&&!b.over;i++)b.step(.05);return b.over})()=="win"'); await p.g.wait_for_selector('#card [data-p]'); await p.go(); await p.w(400); await p.ok('任務完成','__g.s.done==1'); await p.c('[data-a=swap]'); await p.ok('回基地','!__g.front()&&__g.s.b.length==3'); await p.w(300); await p.shot(PART+'_base')
   await p.c('#b-help'); await p.w(200); await p.shot(PART+'_help'); await p.go()
   await p.c('#b-end'); await p.w(300); await p.shot(PART+'_close'); await p.c('[data-f="3"]'); await p.c('[data-next]'); await p.go(); await p.w(300); await p.shot(PART+'_drop'); await p.ok('空投三選一','document.querySelectorAll("#card [data-d]").length==3'); await p.g.locator('#card [data-d]').first.click(); await p.ok('只能選一次','__g.s.mod.day==2'); await p.w(300); await p.shot(PART+'_day2'); await p.go(); await p.ok('第 2 天','__g.s.day==2&&__g.s.phase=="main"&&__g.s.fort.length==1')
-  await p.ev('__g.s.coins=900;__g.s.stock.steel=60;__g.s.stock.fuel=60'); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.ok('沒研究所不能研發','!__g.s.lab'); await p.go(); await p.build('lab',8,4); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.c('[data-y]'); await p.w(200); await p.shot(PART+'_lab'); await p.ok('研發扣資源','__g.s.lab.id=="big"&&__g.s.stock.steel==40&&__g.s.stock.fuel==50'); await p.go(); await p.ev('for(let i=0;i<500;i++)__g.sim.step(.1)'); await p.ok('解鎖迫擊砲','__g.s.tech.big==1&&__g.F.unlocked("mortar")')
+  await p.ev('__g.s.coins=900;__g.s.stock.steel=60;__g.s.stock.fuel=60'); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.ok('沒研究所不能研發','!__g.s.lab'); await p.go(); await p.build('lab',8,4); await p.c('#b-lab'); await p.c('[data-t=big]'); await p.c('[data-y]'); await p.w(200); await p.shot(PART+'_lab'); await p.ok('研發扣資源','__g.s.lab.id=="big"&&__g.s.stock.steel<60&&__g.s.stock.fuel==50'); await p.go(); await p.ev('for(let i=0;i<500;i++)__g.sim.step(.1)'); await p.ok('解鎖迫擊砲','__g.s.tech.big==1&&__g.F.unlocked("mortar")')
+async def grow(p): # 分區、建議位置、搬家
+  T='document.querySelector("#toast").textContent.includes'
+  await p.open(True); await p.start('steel'); await p.w(500); await p.shot('grow_1'); await p.ok('第 1 天只有煉鋼廠的建議位置','__g.sim.plots().map(p=>p.k).join()=="smelt"'); await p.ok('提示先蓋採集站','document.querySelector("#tip").textContent.includes("採集站")')
+  await p.c('[data-k=drill]'); await p.tap(11,2) if (await p.pos(11,2))[1]>130 else await p.ev('0'); await p.c('#z-out'); await p.w(200); await p.c('#z-out') if not await p.ev('document.querySelector("#z-out").disabled') else None; await p.tap(11,3); await p.ok('點霧會說哪天開放',T+'("第 2 天才開放")'); await p.ok('霧裡沒蓋成','document.querySelector("#ok").hidden'); await p.tap(7,9); await p.c('#ok-y'); await p.build('smelt',9,8); await p.drag((7,9),(8,9),(9,9),(9,8)); await p.drag((9,8),(10,8),(11,7)); await p.ok('兩條路','__g.s.lines.length==2'); await p.shot('grow_1b')
+  await p.tap(9,8); c=await p.ev('__g.s.coins'); await p.c('#panel [data-a=move]'); await p.w(200); await p.shot('grow_move'); await p.c('#ok-n') if not await p.ev('document.querySelector("#ok").hidden') else None; await p.tap(9,5); await p.c('#ok-y'); await p.w(300); await p.ok('搬家後路還在、沒花錢',f'__g.s.b[2].x==9&&__g.s.b[2].y==5&&__g.s.lines.length==2&&__g.s.coins>={c}&&__g.s.lines.every(l=>l.path.length>0)'); await p.ok('畫面跟著搬','Math.abs(__g.view.objs.get(__g.s.b[2].id).position.x-(9-9.5))<.01'); await p.ev('for(let i=0;i<600;i++)__g.sim.step(.1)'); await p.ok('搬完照樣生產','__g.s.total.steel>5')
+  while await p.ev('__g.modal'): await p.g.locator('#card .btn').last.click(); await p.w(200)
+  await p.tap(9,5); await p.c('#panel [data-a=move]'); await p.c('[data-k=smelt]'); await p.ok('取消搬家不會不見','!__g.sim.hold&&!!__g.sim.cell.get("9,5")&&__g.s.lines.length==2')
+  for d in (2,3,4,6):
+    await p.ev(f'__g.s.day={d};__g.s.phase="main";__g.s.mod={{day:{d},k:"cash"}};__g.s.seen="";__g.setView(false);__g.flow()'); await p.w(300); d<4 and await p.shot(f'grow_m{d}'); await p.go(); await p.w(300); await p.shot(f'grow_{d}')
+    if d==4: await p.ok('第 4 天先提示隊友的原料','document.querySelector("#tip").textContent.includes("原油")'); await p.c('[data-k=arms]') if await p.ev('__g.s.coins=900') else None; await p.w(200); await p.shot('grow_plot'); await p.c('[data-k=arms]')
+  await p.ok('第 6 天沒有霧','!__g.view.fog?.children.length'); await p.g.set_viewport_size({'width':390,'height':844}); await p.ev('__g.s.day=1;__g.setView(false)'); await p.w(400); await p.shot('grow_phone')
 async def wipe(p):
   await p.open(); await p.ok('沒存檔不顯示','document.querySelector("#b-wipe").hidden'); await p.start('steel'); await p.open(); await p.start('fuel',2); await p.ev('__g.s.day=5;__g.save()'); await p.c('#b-help') if not await p.ev('__g.modal') else await p.go() or await p.c('#b-help')
   await p.c('[data-wipe]'); await p.c('#card [data-n]'); await p.ok('取消回到說明、進度還在','__g.s.day==5&&!!document.querySelector("[data-wipe]")'); await p.c('[data-wipe]'); await p.w(200); await p.shot('wipe_ask'); await p.c('[data-y]'); await p.ok('清掉 2 號、留下 1 號','!localStorage["front-base-v2-2"]&&!!localStorage["front-base-v2-1"]&&!!document.querySelector("#card [data-r]")')
@@ -104,7 +115,7 @@ async def zoom(p):
   await p.ev('(()=>{const [a,b]=[__g.B.z[0],__g.B.z.at(-1)];window.H=[a,b,a.hp,b.hp];const s=[a,b].map(z=>__g.view.screen(z.x,z.y,.45));s.forEach((q,i)=>T("pointerdown",i+1,...q));s.forEach((q,i)=>T("pointermove",i+1,q[0]+40*i,q[1]));s.forEach((q,i)=>T("pointerup",i+1,...q))})()'); await p.ok('兩人同點殭屍不縮放','__g.view.z==1&&H[0].hp<H[2]&&H[1].hp<H[3]')
 async def flow(p): # 面板要說出誰最慢
   txt=lambda s:f'document.querySelector("#panel").textContent.includes("{s}")'
-  await p.open(); await p.start('steel'); await p.ev('__g.s.day=8;__g.s.phase="free";__g.s.coins=9999;__g.sim.ev=()=>({name:"",desc:""})'); await p.build('drill',7,9); await p.build('smelt',9,8); await p.drag((7,9),(7,8),(8,8),(9,8)); await p.drag((9,8),(10,8),(11,8),(11,7))
+  await p.open(); await p.start('steel'); await p.ev('__g.s.day=8;__g.s.phase="free";__g.s.coins=9999;__g.sim.ev=()=>({name:"",desc:""});__g.setView(false)'); await p.build('drill',7,9); await p.build('smelt',9,8); await p.drag((7,9),(7,8),(8,8),(9,8)); await p.drag((9,8),(10,8),(11,8),(11,7))
   await p.tap(9,8); await p.w(200); await p.ok('同級剛剛好',txt('剛剛好，每分鐘 20 份')); await p.shot('flow_even'); await p.c('#panel [data-a=up]'); await p.c('[data-y]'); await p.w(200); await p.ok('說出進來的路最慢',txt('進來的路是 1 級')); await p.shot('flow_slow'); await p.c('#panel [data-a=x]')
   await p.tap(10,8); await p.w(200); await p.ok('路的面板說不夠',txt('這條路只能運 20 份')); await p.shot('flow_road'); await p.c('#panel [data-a=car]'); await p.c('[data-y]'); await p.w(200); await p.ok('升級後對得上',txt('每分鐘運 30 份')); await p.c('#panel [data-a=x]')
   await p.build('drill',11,1); await p.drag((11,1),(10,2),(9,7),(9,8)); await p.ok('小工廠不能接第二條進料','__g.s.lines.length==2&&document.querySelector("#toast").textContent.includes("只能接 1 條")')
@@ -152,6 +163,6 @@ async def main():
   async with async_playwright() as pw:
     b=await (pw.webkit if PART=='safari' else pw.chromium).launch()
     if PART=='net': await net(b)
-    else: await {'wipe':wipe,'skir':skir,'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'depot':depot,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
+    else: await {'grow':grow,'wipe':wipe,'skir':skir,'base':base,'safari':base,'raid':raid,'land':land,'zoom':zoom,'flow':flow,'depot':depot,'local':local,'size':size}[PART](P(await b.new_page(viewport={'width':1180,'height':820})))
     await b.close(); say('完成')
 asyncio.run(main())

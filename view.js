@@ -1,7 +1,7 @@
 // 前線補給站：3D 畫面（全部用程式做的低多邊形模型）
 import * as THREE from './lib/three.module.min.js';
-import { sizeOf, ITEMS, KINDS, TOWERS, PARTS, key } from './sim.js?v=14';
-import { ICON } from './icons.js?v=14';
+import { ZONES, sizeOf, ITEMS, KINDS, TOWERS, PARTS, key } from './sim.js?v=15';
+import { ICON } from './icons.js?v=15';
 let W = 14, H = 10; // 目前這張地圖的大小，換地圖時會變
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const G = {
@@ -208,6 +208,25 @@ export class View {
     this.scene.add(this.hl, this.pathM, this.ring, this.mark, this.hand);
   }
   inst(m, cells, y) { const M = new THREE.Matrix4(); cells.forEach(([x, z], i) => m.setMatrixAt(i, M.makeTranslation(wx(x), y, wz(z)))); m.count = cells.length; m.instanceMatrix.needsUpdate = true; }
+  label(text) { // 地圖上的說明牌
+    const c = document.createElement('canvas'), g = c.getContext('2d'), f = 'bold 34px "PingFang TC","Noto Sans TC",sans-serif', L = text.split('\n'); g.font = f; c.width = Math.max(...L.map(l => g.measureText(l).width)) + 44; c.height = L.length * 42 + 26;
+    g.fillStyle = '#fff6e0'; g.beginPath(); g.roundRect(0, 0, c.width, c.height, 18); g.fill(); g.fillStyle = '#2a2d4a'; g.font = f; g.textAlign = 'center'; L.forEach((l, i) => g.fillText(l, c.width / 2, 47 + i * 42));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); m.scale.set(c.width / 88, c.height / 88, 1); m.renderOrder = 4; return m;
+  }
+  fogs(sim) { // 還沒開放的區域蓋上雲霧
+    const key0 = sim.land + sim.s.role + Math.min(9, sim.s.day); if (this.fogKey === key0) return; this.fogKey = key0; this.wipe('fog'); if (sim.land !== 'base') return; const o = this.fog = new THREE.Group(), K = new Kit(); let n = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!sim.open(x, y)) { const r = ((x * 73 + y * 151) % 17) / 17; n++; K.add(G.box(1, .5, 1), (x + y) % 2 ? 0xc3ccd9 : 0xbac4d3, wx(x), .16, wz(y)); if (r > .45) K.add(G.ball(.3 + r * .25), 0xd8dfe8, wx(x) + r - .7, .42, wz(y) + .3 - r * .5, [0, 0, 0], [1.3, .55, 1.1]); }
+    if (n) { const m = K.mesh(); m.castShadow = false; o.add(m); for (const z of ZONES) if (z.day > sim.s.day) { const [a, b, c, d] = z.r[z.r.length - 1], l = this.label(`第 ${z.day} 天\n${z.name}`); l.position.set(wx((a + c) / 2), 1, wz((b + d) / 2)); o.add(l); } } this.scene.add(o);
+  }
+  hints(sim) { // 建議位置：虛線框＋小圖
+    const L = sim.s.front || this.gh ? [] : sim.plots(), key0 = L.map(p => p.k + p.x + ',' + p.y).join(' '); if (this.plotKey === key0) return; this.plotKey = key0; this.wipe('plot'); if (!L.length) return; const o = this.plot = new THREE.Group(), K = new Kit();
+    for (const p of L) { const n = KINDS[p.k].size || 1, X = wx(p.x) + (n - 1) / 2, Z = wz(p.y) + (n - 1) / 2, e = n / 2 - .07; for (let i = 0; i < n * 3; i++) { const q = -e + (i + .5) * (2 * e / (n * 3)), w = 2 * e / (n * 3) * .6; for (const v of [-e, e]) K.add(G.box(w, .02, .06), 0xfff6e0, X + q, .03, Z + v).add(G.box(.06, .02, w), 0xfff6e0, X + v, .03, Z + q); }
+      if (!this.tex[p.k]) { const im = new Image(), t = this.tex[p.k] = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; im.onload = () => { t.needsUpdate = true; }; im.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(ICON[p.k]); }
+      const m = new THREE.Mesh(this.plotG ||= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.tex[p.k], transparent: true, opacity: .6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 })); m.scale.setScalar(n * .62); m.position.set(X, .06, Z); o.add(m); }
+    const m = K.mesh(); m.castShadow = false; o.add(m); this.scene.add(o);
+  }
+  wipe(k) { const o = this[k]; if (!o) return; this.scene.remove(o); o.traverse(m => { if (m.geometry && m.geometry !== this.plotG && !m.isSprite) m.geometry.dispose(); if (m.isSprite) { m.material.map.dispose(); m.material.dispose(); } }); this[k] = null; }
+  drop(id) { const m = this.objs.get(id); if (m) { this.scene.remove(m); this.objs.delete(id); } }
   cells(list) { this.inst(this.hl, list || [], .03); }
   path(list, bad) { this.inst(this.pathM, list || [], .1); this.pathM.material.color.set(bad ? 0xff5a4d : 0xffe38a); }
   select(p) { this.ring.visible = !!p; if (p) { this.ring.position.set(wx(p.x), .12, wz(p.y)); this.ring.scale.setScalar(p.s || 1); } }
@@ -237,8 +256,10 @@ export class View {
   }
   zoomAt(z, sx, sy) { const bx = this.px + sx / this.z, by = this.py + sy / this.z; this.z = Math.max(1, Math.min(6, z)); this.px = bx - sx / this.z; this.py = by - sy / this.z; this.window(); }
   panBy(dx, dy) { this.px -= dx / this.z; this.py -= dy / this.z; this.window(); }
-  home(b) { // 格子太小時自動放大到好點的大小，對準指揮部
-    this.zoomReset(); const [x] = this.screen(b.x, b.y), [x2] = this.screen(b.x + 1, b.y), cell = x2 - x; if (cell >= 40) return;
+  home(b, box) { // 格子太小時自動放大到好點的大小，對準指揮部。box＝只開放一小塊時，對準那一塊
+    this.zoomReset(); if (box) { const [x0, y0, x1, y1] = box, c = [[x0 - .6, y0 - .6], [x1 + .6, y0 - .6], [x0 - .6, y1 + .6], [x1 + .6, y1 + .6]].map(q => this.screen(...q)), X = c.map(q => q[0]), Y = c.map(q => q[1]), l = Math.min(...X), r = Math.max(...X), t = Math.min(...Y), u = Math.max(...Y), p = { ...this.pad, t: this.pad.t + 14, b: this.pad.b + 52 }, // 下面留給提示框
+        w = this.canvas.clientWidth - p.l - p.r, h = this.canvas.clientHeight - p.t - p.b, z = Math.min(4, w / (r - l), h / (u - t));
+      if (z > 1.1 && z * (this.screen(b.x + 1, b.y)[0] - this.screen(b.x, b.y)[0]) >= 40) { this.z = z; this.px = (l + r) / 2 - (p.l + w / 2) / z; this.py = (t + u) / 2 - (p.t + h / 2) / z; return this.window(); } } const [x] = this.screen(b.x, b.y), [x2] = this.screen(b.x + 1, b.y), cell = x2 - x; if (cell >= 40) return;
     const p = this.pad, w = this.canvas.clientWidth, h = this.canvas.clientHeight, [sx, sy] = this.screen(b.x + .5, b.y + .5); this.z = Math.min(6, 42 / cell); this.px = sx - (p.l + w - p.r) / 2 / this.z; this.py = sy - (p.t + h - p.b) / 2 / this.z; this.window();
   }
   zoomReset() { this.z = 1; this.px = this.py = 0; if (this.off) this.window(); }
@@ -267,7 +288,8 @@ export class View {
       this.scene.add(m); this.objs.set(o.id, m);
     }
     for (const [id, m] of this.objs) if (!keep.has(id)) { this.scene.remove(m); this.objs.delete(id); }
-    for (const [k, m] of this.crops) m.visible = !sim.cell.has(k) && k !== (this.gh && this.ghCrop);
+    for (const [k, m] of this.crops) m.visible = !sim.cell.has(k) && k !== (this.gh && this.ghCrop) && sim.open(...k.split(',').map(Number));
+    this.fogs(sim); this.hints(sim);
     const K = new Kit();
     s.lines.forEach(l => {
       const n = l.path.length, c = LINE_COLORS[l.id % 8];
@@ -288,7 +310,7 @@ export class View {
     this.fresh = true;
   }
   reset() { for (const m of this.objs.values()) this.scene.remove(m); this.objs.clear(); }
-  clear() { this.battle = null; for (const m of this.puffs) this.scene.remove(m); this.puffs = []; this.route(null); this.range(null); for (const m of this.objs.values()) this.scene.remove(m); for (const t of this.trains.values()) this.scene.remove(t.g); for (const p of this.pets) this.scene.remove(p.m); this.objs.clear(); this.trains.clear(); this.pets = []; this.fresh = false; }
+  clear() { this.battle = null; for (const k of ['fog', 'plot']) this.wipe(k); this.fogKey = this.plotKey = ''; for (const m of this.puffs) this.scene.remove(m); this.puffs = []; this.route(null); this.range(null); for (const m of this.objs.values()) this.scene.remove(m); for (const t of this.trains.values()) this.scene.remove(t.g); for (const p of this.pets) this.scene.remove(p.m); this.objs.clear(); this.trains.clear(); this.pets = []; this.fresh = false; }
   puff(X, Y, Z, c = 0xffffff, r = .09, up = .5) {
     if (this.puffs.length > 110) return; const m = new THREE.Mesh(this.pg ||= G.ball(1), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .75 }));
     m.position.set(X, Y, Z); m.scale.setScalar(r); m.userData = { t: 0, r, vx: Math.random() * .3 - .15, vy: up + Math.random() * .2, vz: Math.random() * .3 - .15 }; this.scene.add(m); this.puffs.push(m);
